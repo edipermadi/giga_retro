@@ -175,14 +175,15 @@ void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const l
     constexpr int top = 194, codeHeight = 114;
     const int codeTop = codeBottom(layout) - codeHeight;
     lv_obj_t *registers = makeBox(screen, kMargin, top, kInner, codeTop - 8 - top, kPanel, 8);
-    const bool table = layout == FieldLayout::Table;
+    const bool table = layout != FieldLayout::Row, isLong = layout == FieldLayout::LongTable;
+    const int columns = isLong ? kLongColumns : kTableColumns;
     for (int i = 0; i < count; i++) {
-        const int x = fields[i].x, y = 8 + (table ? i / kTableColumns * 19 : 0);
+        const int x = fields[i].x, y = 8 + (table ? i / columns * 19 : 0) + (isLong && i >= kLongColumns * kLongRows ? 5 : 0);
         makeLabel(registers, x, y, &lv_font_montserrat_14, kDim, fields[i].name);
         _values[i] = makeLabel(registers, x + (table ? 30 : 0), y + (table ? 0 : 20), valueFont, kText, "");
     }
-    _status = makeLabel(registers, 14, table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
-    lv_obj_set_width(_status, kInner - 28);
+    _status = makeLabel(registers, 14, isLong ? 86 : table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
+    lv_obj_set_width(_status, kInner - 28 - (count > kLongColumns * kLongRows ? 60 : 0));
     lv_label_set_long_mode(_status, LV_LABEL_LONG_DOT);
 
     _code = makeBox(screen, kMargin, codeTop, kInner, codeHeight, kPanel, 8);
@@ -192,7 +193,7 @@ void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const l
             _codeLines[i] = makeLabel(_code, 6, y, &lv_font_unscii_16, kText, "");
             continue;
         }
-        static const int columns[kCodeColumns] = {8, 24, 74, 206};
+        const int columns[kCodeColumns] = {8, 24, 74, style == CodeStyle::Wide ? 206 : 164};
         for (int c = 0; c < kCodeColumns; c++)
             _codeColumns[i][c] = makeLabel(_code, columns[c], y, &lv_font_montserrat_14, kText, "");
     }
@@ -234,7 +235,7 @@ void InfoPanel::setCode(const retro::CodeWindow &code) {
             const char *line = code.line(i);
             char address[5] = "", bytes[2 * retro::kCodeBytes + 1] = "";
             snprintf(address, sizeof address, "%.4s", line);
-            sscanf(line + 5, "%12s", bytes);
+            snprintf(bytes, sizeof bytes, "%.*s", code.textColumn() - 6, line + 5);
             const char *const columns[kCodeColumns] = {current ? ">" : "", address, bytes, line + code.textColumn()};
             for (int c = 0; c < kCodeColumns; c++) setMarked(_codeColumns[i][c], columns[c], current);
             continue;

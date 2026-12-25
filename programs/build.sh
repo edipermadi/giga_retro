@@ -3,7 +3,8 @@
 # src/*_monitor.cpp. The KIM-1's and the System 1's need the kim1
 # emulator from gtk-rust-retro for its assembler; set KIM1 to its path. The
 # SDK-85's are already assembled, with their source as comments. The SDK-86's
-# need the GNU assembler for x86 (binutils), and the MPF-1's and TEC-1's python3.
+# need the GNU assembler for x86 (binutils), the ARM trainer's the one for ARM
+# (binutils-arm-none-eabi), and the MPF-1's and TEC-1's python3.
 set -eu
 cd "$(dirname "$0")"
 KIM1=${KIM1:-kim1}
@@ -11,7 +12,7 @@ T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 
 entry() { # source file, records
-    echo "    {\"$(sed -n '1s/^; //p' "$1")\","
+    echo "    {\"$(sed -n '1s/^[;@] //p' "$1")\","
     sed 's/.*/     "&\\n"/' "$2"
     echo '    },'
 }
@@ -76,6 +77,18 @@ entry() { # source file, records
     done
     echo '};'
     echo 'const ProgramList kAcorn1Programs = {acorn1Programs, sizeof acorn1Programs / sizeof *acorn1Programs};'
+    echo
+    echo 'static const Program armTrainerPrograms[] = {'
+    for p in counter dice tune hello; do
+        arm-none-eabi-as -o "$T/$p.o" armtrainer/$p.s
+        arm-none-eabi-ld -Ttext 0x100 -e 0x100 -o "$T/$p.elf" "$T/$p.o"
+        arm-none-eabi-objcopy -O ihex -j .text "$T/$p.elf" "$T/$p.all"
+        tr -d '\r' <"$T/$p.all" | grep -v '^:0400000[35]' >"$T/$p.hex"
+        entry armtrainer/$p.s "$T/$p.hex"
+    done
+    echo '};'
+    echo 'const ProgramList kArmTrainerPrograms = {armTrainerPrograms,'
+    echo '                                         sizeof armTrainerPrograms / sizeof *armTrainerPrograms};'
     echo
     echo '} // namespace retro'
 } >"$T/programs.cpp"

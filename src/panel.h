@@ -43,20 +43,23 @@ struct Field {
     int x;
 };
 
-// Fields either have their names above, in one row, or to the left, in rows.
-enum class FieldLayout : uint8_t { Row, Table };
+// Fields either have their names above, in one row, or to the left, in rows of
+// five or, for 32-bit registers, four, with one more next to the status line.
+enum class FieldLayout : uint8_t { Row, Table, LongTable };
 
-// The 8086's code needs a narrower font, in columns.
-enum class CodeStyle : uint8_t { Narrow, Wide };
+// The 8086's and the ARM's code needs a narrower font, in columns.
+enum class CodeStyle : uint8_t { Narrow, Wide, Halfwords };
 
 // Registers and a status line, and below them a disassembly, which takes turns
 // with the teletype if there is one.
 class InfoPanel {
 public:
-    static constexpr int kMaxFields = 14, kTableColumns = 5;
+    static constexpr int kMaxFields = 17, kTableColumns = 5, kLongColumns = 4, kLongRows = 4;
 
     // Where the panels end
-    static constexpr int codeBottom(FieldLayout layout) { return layout == FieldLayout::Table ? 408 : 400; }
+    static constexpr int codeBottom(FieldLayout layout) {
+        return layout == FieldLayout::LongTable ? 427 : layout == FieldLayout::Table ? 408 : 400;
+    }
 
     void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont, FieldLayout layout,
                 CodeStyle style, bool teletype);

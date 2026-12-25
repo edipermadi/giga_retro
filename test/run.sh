@@ -14,6 +14,9 @@
 #                (default: roms/acorn1.bin if it exists), with ACORN1_SEED
 #   ZEXALL       the Z80 exerciser ZEXALL.COM or ZEXDOC.COM, to run that too;
 #                about a minute on eight cores
+#   CORTEXM3_SEED  changes the random instructions that the Cortex-M3 is compared
+#                with QEMU's on, if qemu-system-arm and binutils-arm-none-eabi
+#                are installed
 # Pictures of the screens end up in build/host/pictures.
 set -eu
 cd "$(dirname "$0")/.."
@@ -37,7 +40,29 @@ else
     build/host/test_disasm8086 &
 fi
 pids="$pids $!"
-for t in test_kim1 test_sdk85 test_sdk86 test_mpf1 test_tec1 test_acorn1 "test_ui build/host/pictures"; do
+if command -v arm-none-eabi-objdump >/dev/null; then
+    (build/host/test_disasmthumb build/host/thumb.txt && python3 -B test/compare_thumb.py build/host/thumb.txt) &
+else
+    build/host/test_disasmthumb &
+fi
+pids="$pids $!"
+if command -v qemu-system-arm >/dev/null && command -v arm-none-eabi-ld >/dev/null; then
+    (
+        mkdir -p build/host/cortexm3
+        cd build/host/cortexm3
+        rm -f results.bin
+        ../test_cortexm3 make "${CORTEXM3_SEED:-1}" cases.bin
+        arm-none-eabi-as -o cases.o ../../../test/cortexm3_qemu.s
+        arm-none-eabi-ld -Ttext 0 -e 0 -o cases.elf cases.o
+        timeout 100 qemu-system-arm -M mps2-an385 -display none -monitor none -serial none -semihosting \
+            -kernel cases.elf -device loader,file=cases.bin,addr=0x21800000,force-raw=on
+        ../test_cortexm3 check cases.bin results.bin
+    ) &
+    pids="$pids $!"
+else
+    echo "cortexm3: not compared, for that install qemu-system-arm and binutils-arm-none-eabi"
+fi
+for t in test_armtrainer test_kim1 test_sdk85 test_sdk86 test_mpf1 test_tec1 test_acorn1 "test_ui build/host/pictures"; do
     build/host/$t &
     pids="$pids $!"
 done

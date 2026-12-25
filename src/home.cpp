@@ -6,7 +6,7 @@ using namespace widgets;
 
 namespace {
 
-constexpr int kMargin = 12, kCardHeight = 104, kCardGap = 10, kTop = 124;
+constexpr int kMargin = 12, kCardHeight = 86, kCardGap = 8, kTop = 124;
 
 struct Entry {
     Emulator *emulator;
@@ -45,9 +45,9 @@ void home::create(Emulator *const *emulators, int count) {
     for (int i = 0; i < count; i++) {
         lv_obj_t *card = makePressable(list, kMargin, i * (kCardHeight + kCardGap), kScreenWidth - 2 * kMargin,
                                        kCardHeight, kPanel);
-        makeLabel(card, 18, 12, &lv_font_montserrat_28, kAccent, emulators[i]->name);
-        makeLabel(card, 18, 48, &lv_font_montserrat_18, kText, emulators[i]->description);
-        lv_obj_t *state = makeLabel(card, 18, 76, &lv_font_montserrat_14, kDim, "Tap to start");
+        makeLabel(card, 18, 7, &lv_font_montserrat_28, kAccent, emulators[i]->name);
+        makeLabel(card, 18, 39, &lv_font_montserrat_18, kText, emulators[i]->description);
+        lv_obj_t *state = makeLabel(card, 18, 63, &lv_font_montserrat_14, kDim, "Tap to start");
         entries[i] = {emulators[i], nullptr, state};
         lv_obj_add_event_cb(card, onChoose, LV_EVENT_CLICKED, &entries[i]);
     }

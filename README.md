@@ -1,8 +1,8 @@
 # giga_retro
 
 Arduino Giga Retro Devkit: retro computer emulators for the Arduino GIGA R1 WiFi with the
-GIGA Display Shield, using LVGL. There are six so far: the KIM-1, Intel's SDK-85 and SDK-86, the
-Micro-Professor MPF-1, the TEC-1 and Acorn's System 1.
+GIGA Display Shield, using LVGL. There are seven so far: the KIM-1, Intel's SDK-85 and SDK-86, the
+Micro-Professor MPF-1, the TEC-1, Acorn's System 1, and an ARM trainer of our own design.
 
 ![The KIM-1 running its counter example](docs/panel.png)
 ![The SDK-85 running its counter example](docs/sdk85.png)
@@ -10,6 +10,7 @@ Micro-Professor MPF-1, the TEC-1 and Acorn's System 1.
 ![The MPF-1 running its counter example](docs/mpf1.png)
 ![The TEC-1 running its Invaders example](docs/tec1.png)
 ![The System 1 stopped at a breakpoint](docs/acorn1.png)
+![Stepping through a program on the ARM trainer](docs/armtrainer.png)
 
 The KIM-1 emulator covers the MOS Technology KIM-1 (1976): a 1 MHz 6502, 1K of RAM, two 6530s, a
 six-digit LED display and the 23-key keypad.
@@ -30,7 +31,11 @@ Z80, 2K of RAM, six LED digits, 20 keys and a speaker, which also plays on the a
 The System 1 emulator covers Acorn's first computer (1979): a 6502 at 1 MHz, 1K of RAM, and an INS8154
 with 128 bytes more and the ports for eight LED digits, 24 keys and a cassette. It has no sound.
 
-Except for the MPF-1's, the TEC-1's and the System 1's, the emulation cores are C++ ports of the `kim1`, `sdk85` and `sdk86`
+The ARM trainer never existed: it is what the KIM-1 might have been with an ARM Cortex-M3. It has the
+whole Thumb-2 instruction set of that processor at 1 or 2 MHz, 16K of RAM, eight LED digits, 24 keys, a
+serial port and a speaker. The processor is emulated, so a program can't harm the board it runs on.
+
+The KIM-1's, SDK-85's and SDK-86's emulation cores are C++ ports of the `kim1`, `sdk85` and `sdk86`
 emulators in gtk-rust-retro.
 
 ## Build and flash
@@ -213,6 +218,61 @@ As on the KIM-1, the lower panel disassembles the code: around the address for *
 the program's current instruction, or the one it stopped at. At a
 breakpoint it shows the original instruction, although the memory holds `00` there.
 
+### ARM trainer
+
+The points in the display show what the digit keys change.
+
+| Key | Use |
+|---|---|
+| **MEM** | digits set the address; then **+** and digits set the halfword (16 bits) there |
+| **+**, **-** | next and last halfword, or register |
+| **REG** | a digit for the register (its number, or see the legends), then digits change it |
+| **GO** | runs from the address just typed, or else goes on from the PC |
+| **STEP** | the same for one instruction |
+| **STOP** | stops a program |
+| **RESET** | stops it, clears the registers and goes to `0100`; the RAM keeps its contents |
+
+For example, `RESET + 2042 + 3001 + DF01 + 4770`, then `MEM 0100 GO` runs this, and shows `43`:
+
+    MOVS R0,#42
+    ADDS R0,#1
+    SVC  1          show R0
+    BX   LR         end
+
+Type a 32-bit instruction as its two halfwords, in the order in which ARM's manual gives them: `F240`,
+`1234` is `MOVW R2,#134`. `BE00`, a `BKPT`, makes a breakpoint; **GO** and **STEP** go on after it. A
+program also stops, with the reason on the status line, at an undefined instruction, where there is no
+memory, or if it jumps to an even address, which on a Cortex-M means ARM code that it can't run.
+
+Programs start at `0100` and can use the RAM from `0000` to `3FFF`; the stack begins at its end. These
+routines take their argument and return their result in R0:
+
+| Call | Does |
+|---|---|
+| `SVC 0` | ends the program |
+| `SVC 1` | shows R0 as eight hexadecimal digits |
+| `SVC 2` | waits for a key: `00`-`0F`, `10` MEM, `11` REG, `12` STEP, `13` GO, `14` -, `15` + |
+| `SVC 3` | sends a character to the serial port |
+| `SVC 4` | returns a received character, or `FFFFFFFF` |
+| `SVC 5` | waits for R0 milliseconds |
+
+The hardware is at these addresses. All but the digits are 32-bit words:
+
+| Address | |
+|---|---|
+| `40000000`-`40000007` | the digits from the left, a byte each: bit 0 is segment a, bit 7 the point |
+| `40000008` | a key's code, or `FFFFFFFF` |
+| `4000000C` | the serial port: a character, or `FFFFFFFF`; writing sends one |
+| `40000010` | the speaker, in bit 0 |
+| `40000014` | the time in microseconds |
+
+The lower panel disassembles the code, as on the SDK-86. All its numbers are hexadecimal, except in the
+registers' names. In an IT block it leaves out the conditions, and `MOVS` and the like don't change the
+flags there. Tap it to see the teletype, and again to go back.
+
+There are no interrupts or exceptions: SVC and faults go to the trainer's monitor, and WFI and WFE wait
+for up to a millisecond. **Menu** loads the example programs and sets the 2 MHz clock.
+
 ## Loading programs
 
 Open the computer, then send Intel HEX, or KIM-1 paper tape (`;18020000...`), to the serial port as text:
@@ -226,7 +286,7 @@ also set the start address (type 03) and, for the SDK-86, the segment (types 02 
 
 The examples' sources are in `programs/`. `programs/build.sh` assembles them into the
 firmware: the KIM-1's with gtk-rust-retro's assembler, the SDK-85's are already HEX files with their
-source as comments, the SDK-86's use the GNU assembler, and the
+source as comments, the SDK-86's and the ARM trainer's use the GNU assemblers, and the
 MPF-1's and TEC-1's `programs/z80asm.py`.
 
 ## Monitor ROMs
@@ -313,8 +373,9 @@ put its 512 bytes in `roms/acorn1.bin` and build again.
 ## Tests
 
 `test/run.sh` runs the cores' tests and taps through the front panels on the PC, leaving
-pictures of them in `build/host/pictures`. The 8086's disassembler is compared with `objdump` if there is
-one. More tests run if these are set:
+pictures of them in `build/host/pictures`. The 8086's and ARM's disassemblers are compared
+with `objdump` and `arm-none-eabi-objdump`, and the Cortex-M3 with QEMU's on 50,000 random instructions
+(others with `CORTEXM3_SEED`), if those are installed (`qemu-system-arm`, `binutils-arm-none-eabi`). More tests run if these are set:
 
 - `M6502_TEST`: Klaus Dormann's `6502_functional_test.bin`
 - `TST8080`: the 8080/8085 diagnostic `TST8080.COM`
@@ -336,6 +397,7 @@ one. More tests run if these are set:
   are its parts
 - `src/tec1*`: the TEC-1; `src/tec1_monitor.cpp` is generated by `programs/build.sh`
 - `src/acorn1*`: the System 1; `src/acorn1_monitor.cpp` is generated, too
+- `src/cortexm3.*`, `src/armtrainer*`: the ARM trainer
 - `src/audio.*`: sound on the GIGA's audio jack
 - `src/i8279.*`: the keyboard and display controller of both SDKs
 - `src/tape.*`: paper tape and Intel HEX

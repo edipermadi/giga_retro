@@ -8,6 +8,7 @@
 
 #include "check.h"
 #include "../src/acorn1_emulator.h"
+#include "../src/armtrainer_emulator.h"
 #include "../src/home.h"
 #include "../src/kim1_emulator.h"
 #include "../src/mpf1_emulator.h"
@@ -30,7 +31,8 @@ static Sdk86Emulator sdk86(nullptr);
 static Mpf1Emulator mpf1(nullptr);
 static Tec1Emulator tec1(nullptr);
 static Acorn1Emulator acorn1(nullptr);
-static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1, &acorn1};
+static ArmTrainerEmulator armTrainer;
+static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1, &acorn1, &armTrainer};
 static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -106,7 +108,7 @@ static void sdk86Keys(const char *names) {
 
 static void testSdk85(const char *dir) {
     retro::Sdk85 &m = sdk85.machine;
-    tap(240, 290);
+    tap(240, 261);
     CHECK(home::current() == &sdk85);
     save(dir, "sdk85");
     sdkKeys("M2000,01,23,45,67,89,AB,CD,EF.");
@@ -135,10 +137,10 @@ static void testSdk85(const char *dir) {
 
     // Each machine keeps its own state.
     tap(316, 24);
-    tap(240, 170);
+    tap(240, 167);
     CHECK(home::current() == &kim1);
     tap(316, 24);
-    tap(240, 290);
+    tap(240, 261);
     CHECK(home::current() == &sdk85 && m.halted());
 
     sent.clear();
@@ -155,7 +157,7 @@ static void testSdk85(const char *dir) {
 
 static void testSdk86(const char *dir) {
     retro::Sdk86 &m = sdk86.machine;
-    tap(240, 406);
+    tap(240, 355);
     CHECK(home::current() == &sdk86);
     save(dir, "sdk86");
     sdk86Keys("010:0,01,23,45,67,89,AB,CD,EF."); // EB
@@ -212,7 +214,7 @@ static void mpf1Keys(const char *names) {
 
 static void testMpf1(const char *dir) {
     retro::Mpf1 &m = mpf1.machine;
-    tap(240, 522);
+    tap(240, 449);
     CHECK(home::current() == &mpf1);
     run(1500);
     save(dir, "mpf1");
@@ -266,7 +268,7 @@ static void tec1Keys(const char *names) {
 
 static void testTec1(const char *dir) {
     retro::Tec1 &m = tec1.machine;
-    tap(240, 638);
+    tap(240, 543);
     CHECK(home::current() == &tec1);
     run(300);
     save(dir, "tec1");
@@ -323,7 +325,7 @@ static void acorn1Keys(const char *names) {
 static void testAcorn1(const char *dir) {
     retro::Acorn1 &m = acorn1.machine;
     save(dir, "home_all");
-    tap(240, 746);
+    tap(240, 637);
     CHECK(home::current() == &acorn1);
     run(300);
     save(dir, "acorn1");
@@ -364,6 +366,63 @@ static void testAcorn1(const char *dir) {
     save(dir, "acorn1_tapped");
 }
 
+// The ARM trainer: X = RESET, . = STOP, M = MEM, R = REG, S = STEP, G = GO.
+static void armKeys(const char *names) {
+    static const char *const rows[] = {"X.CDEF", "MR89AB", "SG4567", "-+0123"};
+    keypad(rows, names, 476, 90);
+}
+
+static void testArmTrainer(const char *dir) {
+    retro::ArmTrainer &m = armTrainer.machine;
+    tap(240, 731);
+    CHECK(home::current() == &armTrainer);
+    save(dir, "arm");
+    armKeys("+2042+F240+1234+DF01+4770");
+    CHECK(m.peek(0x100) == 0x42 && m.peek(0x103) == 0xF2 && m.peek(0x108) == 0x70);
+    save(dir, "arm_enter");
+    CHECK(!strcmp(m.status(), "Digits set the data, + the next"));
+    armKeys("M0100SS");
+    CHECK(m.registerValue(0) == 0x42 && m.registerValue(2) == 0x34 + 0x100 && m.registerValue(15) == 0x106);
+    armKeys("R789ABCDEF");
+    CHECK(m.registerValue(7) == 0x89ABCDEF);
+    save(dir, "arm_register");
+    armKeys("G");
+    CHECK(m.inMonitor() && m.digit(7) == 0x5B);
+    save(dir, "arm_ended");
+
+    tap(420, 24); // the menu: the counter
+    save(dir, "arm_menu");
+    tap(240, 246);
+    CHECK(m.peek(0x100) == 0 && m.peek(0x101) == 0x24);
+    save(dir, "arm_loaded");
+    armKeys("SSSSSSS");
+    save(dir, "arm_step");
+    armKeys("G");
+    run(5000);
+    CHECK(!m.inMonitor());
+    save(dir, "arm_counter");
+    armKeys(".");
+    CHECK(m.inMonitor());
+    m.poke(0x100, 0);
+    m.poke(0x101, 0xDE);
+    armKeys("M0100G");
+    save(dir, "arm_fault");
+
+    sent.clear();
+    for (const char *p = retro::kArmTrainerPrograms.items[3].tape; *p; p++) armTrainer.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $0100, press GO") != std::string::npos);
+    armKeys("G");
+    run(300);
+    sent.clear();
+    for (char c : {'H', 'I', '\r', '\n'}) armTrainer.receive(c);
+    run(100);
+    CHECK(sent == "HI\r\n");
+    save(dir, "arm_teletype");
+    tap(240, 370);
+    save(dir, "arm_code");
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
@@ -379,12 +438,12 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    home::create(emulators, 6);
+    home::create(emulators, sizeof emulators / sizeof *emulators);
     save(dir, "home");
     CHECK(!home::current());
     tap(240, 60); // nothing there
     CHECK(!home::current());
-    tap(240, 170);
+    tap(240, 167);
     CHECK(home::current() == &kim1);
 
     // Every digit key, in both modes
@@ -457,7 +516,7 @@ int main(int argc, char **argv) {
     run(1000);
     CHECK(kim.point() == count && kim.peek(retro::Kim1::INH) == low);
     save(dir, "home_paused");
-    tap(240, 170);
+    tap(240, 167);
     CHECK(home::current() == &kim1 && !kim.inMonitor());
     run(1000);
     CHECK(kim.peek(retro::Kim1::INH) != low);
@@ -497,6 +556,8 @@ int main(int argc, char **argv) {
     testTec1(dir);
     tap(316, 24);
     testAcorn1(dir);
+    tap(316, 24);
+    testArmTrainer(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;

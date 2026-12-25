@@ -8,6 +8,7 @@
 #include "src/home.h"
 #include "src/audio.h"
 #include "src/acorn1_emulator.h"
+#include "src/armtrainer_emulator.h"
 #include "src/kim1_emulator.h"
 #include "src/mpf1_emulator.h"
 #include "src/sdk85_emulator.h"
@@ -25,8 +26,9 @@ Sdk86Emulator sdk86(kSdk86Rom);
 Mpf1Emulator mpf1(kMpf1Rom);
 Tec1Emulator tec1(kTec1Rom);
 Acorn1Emulator acorn1(kAcorn1Rom);
+ArmTrainerEmulator armTrainer;
 // In the order the homepage shows them
-Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1, &acorn1};
+Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1, &acorn1, &armTrainer};
 
 Arduino_H7_Video display(kScreenWidth, kScreenHeight, GigaDisplayShield);
 Arduino_GigaDisplayTouch touch;

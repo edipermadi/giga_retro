@@ -11,22 +11,25 @@ struct Symbol {
 };
 
 // Writes the instruction at this address as text, and returns its length. All but
-// the 8086's have at most four bytes and 13 characters: names that make the text
+// the 8086's and Thumb's have at most four bytes and 13 characters: names that make the text
 // longer are left out.
-constexpr int kCodeText = 24, kNarrowText = 13, kCodeBytes = 6;
+constexpr int kCodeText = 32, kNarrowText = 13, kCodeBytes = 6;
 using Disassembler = int(uint16_t at, const uint8_t *bytes, const Symbol *symbols, int symbolCount,
                          char out[kCodeText]);
 Disassembler disassemble6502; // LDA ($10),Y; undocumented opcodes become .BYTE
 Disassembler disassembleZ80;  // LD (IX+05),42; all numbers are hexadecimal
 Disassembler disassemble8085; // MVI A,42
 Disassembler disassemble8086; // MOV W[BX+SI+05],1234, with B or W for bytes or words; prefixes are separate
+Disassembler disassembleThumb; // LDR R0,[R1,#4]; the Cortex-M3's Thumb-2, all numbers are hexadecimal
 
 class CodeWindow {
 public:
     static constexpr int kLines = 5;
     using Read = uint8_t (*)(uint16_t address);
 
-    // byteColumns: how many characters the bytes get, 12 for the 8086
+    static constexpr int kHalfwords = 9;
+    // byteColumns: how many characters the bytes get, 12 for the 8086, or
+    // kHalfwords to show those, for Thumb
     CodeWindow(Disassembler *disassemble, Read read, const Symbol *symbols, int symbolCount, int byteColumns = 8)
         : _disassemble(disassemble), _read(read), _symbols(symbols), _symbolCount(symbolCount),
           _byteColumns(byteColumns) {}
