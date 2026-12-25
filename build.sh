@@ -2,7 +2,7 @@
 # Compiles the firmware with the project's LVGL settings.
 #   ./build.sh                 compile
 #   ./build.sh /dev/ttyACM0    compile and upload
-# Includes the original monitor ROM if roms/ holds a dump of it (see README.md).
+# Includes the original monitor ROMs if roms/ holds dumps of them (see README.md).
 # ARDUINO_CLI overrides the arduino-cli command.
 set -eu
 cd "$(dirname "$0")"
@@ -16,7 +16,7 @@ OUT=$PWD/build/firmware
 GEN=$PWD/build/generated
 
 mkdir -p "$GEN"
-python3 -I roms/make_header.py "$GEN/kim1_rom.h"
+python3 -I roms/make_header.py "$GEN/roms.h"
 "$ARDUINO_CLI" compile -b $FQBN --build-path "$OUT" \
     --build-property "build.extra_flags=\"-I$PWD/src\" \"-I$GEN\" -DLV_CONF_PATH=<kim_lv_conf.h>" .
 [ $# -eq 0 ] || "$ARDUINO_CLI" upload -b $FQBN -p "$1" --input-dir "$OUT" .

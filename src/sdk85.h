@@ -11,30 +11,10 @@
 
 #include "byte_queue.h"
 #include "i8085.h"
+#include "i8279.h"
 #include "tape.h"
 
 namespace retro {
-
-// The keyboard and display controller.
-class I8279 {
-public:
-    uint8_t display[16];
-
-    I8279() { clearDisplay(0xFF); }
-    void press(uint8_t code);
-    bool interrupt() const { return _count > 0; }
-    uint8_t popKey();
-    uint8_t readData();
-    void writeData(uint8_t v);
-    uint8_t status() const { return (_count & 7) | (_count == 8) << 3 | _overrun << 5; }
-    void command(uint8_t v);
-
-private:
-    uint8_t _fifo[8], _count = 0, _address = 0;
-    bool _increment = false, _readDisplay = false, _overrun = false;
-
-    void clearDisplay(uint8_t v);
-};
 
 // The ports and timer of an 8155.
 class I8155 {
@@ -88,8 +68,8 @@ public:
 
     // LoadTarget
     void reset() override;
-    bool poke(uint16_t addr, uint8_t value) override;
-    void setStart(uint16_t addr) override;
+    bool poke(uint32_t addr, uint8_t value) override;
+    void setStart(uint16_t segment, uint16_t offset) override;
 
     uint8_t peek(uint16_t addr) const;
 

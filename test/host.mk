@@ -7,7 +7,7 @@ LV_OBJ := $(LV_SRC:$(LVGL_DIR)/%.c=$(B)/lvgl/%.o)
 LV := -Isrc -I$(LVGL_DIR) '-DLV_CONF_PATH=<kim_lv_conf.h>'
 CXXFLAGS := -std=c++14 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover
 
-all: $(B)/test_kim1 $(B)/test_sdk85 $(B)/test_ui
+all: $(B)/test_kim1 $(B)/test_sdk85 $(B)/test_sdk86 $(B)/test_ui
 
 $(B)/test_%: $(B)/tests/test_%.o $(B)/libretro.a $(B)/lvgl/liblvgl.a
 	g++ $(CXXFLAGS) $^ -o $@

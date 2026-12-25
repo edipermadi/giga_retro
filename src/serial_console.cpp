@@ -10,11 +10,14 @@ constexpr uint32_t kTapeTimeoutMs = 3000;
 void SerialConsole::loadRecord() {
     if (lv_tick_elaps(_lastRecord) > kTapeTimeoutMs) _loader.restart();
     _lastRecord = lv_tick_get();
-    char text[72];
-    switch (_loader.line(_line)) {
-    case retro::TapeLoader::Stored: snprintf(text, sizeof text, "Loading $%04X", _loader.start()); break;
+    const auto result = _loader.line(_line);
+    char text[72], start[12];
+    if (_loader.startSegment()) snprintf(start, sizeof start, "%04X:%04X", _loader.startSegment(), _loader.start());
+    else snprintf(start, sizeof start, "$%04X", _loader.start());
+    switch (result) {
+    case retro::TapeLoader::Stored: snprintf(text, sizeof text, "Loading %s", start); break;
     case retro::TapeLoader::Finished:
-        snprintf(text, sizeof text, "%u bytes at $%04X, press %s", _loader.bytes(), _loader.start(), _hint);
+        snprintf(text, sizeof text, "%u bytes at %s, press %s", _loader.bytes(), start, _hint);
         break;
     case retro::TapeLoader::Failed: snprintf(text, sizeof text, "Load failed: %s", _loader.error()); break;
     default: return;

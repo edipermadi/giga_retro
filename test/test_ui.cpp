@@ -11,6 +11,7 @@
 #include "../src/kim1_emulator.h"
 #include "../src/programs.h"
 #include "../src/sdk85_emulator.h"
+#include "../src/sdk86_emulator.h"
 
 static uint32_t clockMs = 0;
 static lv_point_t finger;
@@ -22,7 +23,8 @@ static unsigned long flushedPixels = 0;
 static Kim1Emulator kim1(nullptr);
 static retro::Kim1 &kim = kim1.machine;
 static Sdk85Emulator sdk85;
-static Emulator *const emulators[] = {&kim1, &sdk85};
+static Sdk86Emulator sdk86(nullptr);
+static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86};
 static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -64,8 +66,7 @@ static void keys(const char *names) {
 
 // The same for the SDK-85: M = SUBST MEM, R = EXAM REG, S = SINGLE STEP,
 // X = RESET, V = VECT INTR.
-static void sdkKeys(const char *names) {
-    static const char *const rows[] = {"XVCDEF", "SG89AB", "MR4567", ",.0123"};
+static void keypad(const char *const *rows, const char *names) {
     for (; *names; names++)
         for (int r = 0; r < 4; r++)
             if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 372 + r * 116);
@@ -84,6 +85,17 @@ static void save(const char *dir, const char *name) {
         fwrite(rgb, 1, 3, f);
     }
     fclose(f);
+}
+
+static void sdkKeys(const char *names) {
+    static const char *const rows[] = {"XVCDEF", "SG89AB", "MR4567", ",.0123"};
+    keypad(rows, names);
+}
+
+// The SDK-86: X = RESET, I = INTR, R = REG.
+static void sdk86Keys(const char *names) {
+    static const char *const rows[] = {"XICDEF", "+-89AB", ":R4567", ",.0123"};
+    keypad(rows, names);
 }
 
 static void testSdk85(const char *dir) {
@@ -133,6 +145,47 @@ static void testSdk85(const char *dir) {
     save(dir, "sdk85_teletype");
 }
 
+static void testSdk86(const char *dir) {
+    retro::Sdk86 &m = sdk86.machine;
+    tap(240, 406);
+    CHECK(home::current() == &sdk86);
+    save(dir, "sdk86");
+    sdk86Keys("010:0,01,23,45,67,89,AB,CD,EF."); // EB
+    static const uint8_t typed[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    for (int i = 0; i < 8; i++) CHECK(m.peek(uint32_t(0x100 + i)) == typed[i]);
+    sdk86Keys("0RC+103-2,"); // REG IP + 103 - 2
+    save(dir, "sdk86_examine");
+    CHECK(m.digit(1) == 0x06 && m.digit(3) == 0x06 && (m.digit(6) & 0x7F) == 0x5B); // " 101", "23"
+    sdk86Keys(".X");
+
+    tap(420, 24); // the menu: the clock switch, then the counter
+    save(dir, "sdk86_menu");
+    tap(382, 519);
+    CHECK(m.fastClock && !m.expandedRam);
+    tap(382, 519);
+    tap(240, 246);
+    CHECK(m.peek(0x100) == 0xBA && !m.fastClock);
+    sdk86Keys("2.");
+    run(2000);
+    CHECK(!m.inMonitor());
+    save(dir, "sdk86_counter");
+    sdk86Keys("I");
+    CHECK(m.inMonitor());
+    save(dir, "sdk86_interrupted");
+
+    sent.clear();
+    for (const char *p = retro::kSdk86Programs.items[2].tape; *p; p++) sdk86.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $0100, press 2 (GO) and .") != std::string::npos);
+    sdk86Keys("2.");
+    run(300);
+    sent.clear();
+    for (char c : {'H', 'I', '\r', '\n'}) sdk86.receive(c);
+    run(100);
+    CHECK(sent == "HI\r\n");
+    save(dir, "sdk86_teletype");
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
@@ -148,7 +201,7 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    home::create(emulators, 2);
+    home::create(emulators, 3);
     save(dir, "home");
     CHECK(!home::current());
     tap(240, 600); // nothing there
@@ -233,6 +286,8 @@ int main(int argc, char **argv) {
 
     tap(316, 24);
     testSdk85(dir);
+    tap(316, 24);
+    testSdk86(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;

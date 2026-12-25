@@ -1,7 +1,8 @@
 #!/bin/sh
 # Puts the example programs into src/programs.cpp. The KIM-1's need the kim1
 # emulator from gtk-rust-retro for its assembler; set KIM1 to its path. The
-# SDK-85's are already assembled, with their source as comments.
+# SDK-85's are already assembled, with their source as comments. The SDK-86's
+# need the GNU assembler for x86 (binutils).
 set -eu
 cd "$(dirname "$0")"
 KIM1=${KIM1:-kim1}
@@ -34,6 +35,21 @@ entry() { # source file, records
     done
     echo '};'
     echo 'const ProgramList kSdk85Programs = {sdk85Programs, sizeof sdk85Programs / sizeof *sdk85Programs};'
+    echo
+    echo 'static const Program sdk86Programs[] = {'
+    for p in counter dice teletype; do
+        { # at 0000:0100, for the 8086 and in Intel's syntax, with ; for comments
+            echo '.code16; .arch i8086; .intel_syntax noprefix'
+            sed 's/;.*//' sdk86/$p.s
+        } >"$T/$p.s"
+        as --32 -o "$T/$p.o" "$T/$p.s"
+        ld -m elf_i386 -Ttext 0x100 -e 0x100 -o "$T/$p.elf" "$T/$p.o"
+        objcopy -O ihex -j .text "$T/$p.elf" "$T/$p.all"
+        tr -d '\r' <"$T/$p.all" | grep -v '^:0400000[35]' >"$T/$p.hex" # GO starts at the first byte
+        entry sdk86/$p.s "$T/$p.hex"
+    done
+    echo '};'
+    echo 'const ProgramList kSdk86Programs = {sdk86Programs, sizeof sdk86Programs / sizeof *sdk86Programs};'
     echo
     echo '} // namespace retro'
 } >"$T/programs.cpp"

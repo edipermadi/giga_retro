@@ -1,10 +1,12 @@
 # giga_retro
 
 Arduino Giga Retro Devkit: retro computer emulators for the Arduino GIGA R1 WiFi with the
-GIGA Display Shield, using LVGL. There are two so far: the KIM-1 and the Intel SDK-85.
+GIGA Display Shield, using LVGL. There are three so far: the KIM-1 and
+Intel's SDK-85 and SDK-86.
 
 ![The KIM-1 running its counter example](docs/panel.png)
 ![The SDK-85 running its counter example](docs/sdk85.png)
+![The SDK-86 running its counter example](docs/sdk86.png)
 
 The KIM-1 emulator covers the MOS Technology KIM-1 (1976): a 1 MHz 6502, 1K of RAM, two 6530s, a
 six-digit LED display and the 23-key keypad.
@@ -12,7 +14,10 @@ six-digit LED display and the 23-key keypad.
 The SDK-85 emulator covers Intel's 8085 design kit (1977): an 8085 at 3.072 MHz, 256 bytes of
 RAM, ports and timer in an 8155, and an 8279 with six LED digits and 24 keys.
 
-The emulation cores are C++ ports of the `kim1` and `sdk85` emulators in gtk-rust-retro.
+The SDK-86 emulator covers Intel's 8086 design kit (1978): an 8086 at 2.46 or 4.9 MHz, 2K of RAM, an
+8279 with eight LED digits and 24 keys, an 8251A serial port and two 8255A parallel ports.
+
+The emulation cores are C++ ports of the `kim1`, `sdk85` and `sdk86` emulators in gtk-rust-retro.
 
 ## Build and flash
 
@@ -74,6 +79,32 @@ For example, `SUBST MEM 2000 NEXT 3E NEXT 42 NEXT CF EXEC`, then `GO 2000 EXEC` 
 **Menu** loads the example programs, adds 256 bytes of RAM at `$2800-$28FF`, and sets the SID
 input. The light next to the name is the SOD output.
 
+### SDK-86
+
+The keys are laid out as on the SDK-86. When a dash shows at the left, a digit key starts the command
+on the left of its legend. After ER or REG it picks the register on the right.
+
+| Key | Command | Use |
+|---|---|---|
+| `0` **EB**, `7` **EW** | examine bytes, words | address `,` then a new value or nothing, and `,` for the next |
+| `1` **ER** | examine registers | register key, then a new value or nothing, and `,` for the next |
+| `2` **GO** | run | `.` or address `.`; with a breakpoint: address `,` breakpoint `.` |
+| `3` **ST** | single step | `,` or address `,` and `,` for each instruction |
+| `4` **IB**, `8` **IW** | input from a port | port `,` and `,` to read it again |
+| `5` **OB**, `9` **OW** | output to a port | port `,` value, and `,` for another value |
+| `6` **MV** | move memory | first address `,` last address `,` new address `.` |
+
+- `.` ends a command.
+- An address is an offset in CS, or `segment:offset`.
+- Values can be sums and differences, such as `100+2F-3`. **REG** and a register key enter that
+  register's value.
+- **INTR** stops a program, and **SYSTM RESET** goes back to the monitor. Both keep the RAM.
+
+For example, `0 100 , B0 , 42 , CC .`, then `2 100 .` runs `MOV AL,42H; INT 3` and returns to the
+monitor. Programs can use the RAM from `0100`.
+
+**Menu** loads the example programs, adds 2K of RAM at `0800-0FFF`, and sets the 4.9 MHz clock.
+
 ## Loading programs
 
 Open the computer, then send Intel HEX, or KIM-1 paper tape (`;18020000...`), to the serial port as text:
@@ -82,11 +113,12 @@ Open the computer, then send Intel HEX, or KIM-1 paper tape (`;18020000...`), to
     cat program.ptp > /dev/ttyACM0
 
 The first record resets the computer and sets the start address, so GO (on the SDK-85, GO and
-EXEC) runs the program. A HEX start address record (type 03) overrides it. Anything else sent to the port is typed on the teletype, and what programs print comes back.
+EXEC) runs the program. HEX records can
+also set the start address (type 03) and, for the SDK-86, the segment (types 02 and 04). Anything else sent to the port is typed on the teletype, and what programs print comes back.
 
 The examples' sources are in `programs/`. `programs/build.sh` assembles them into the
-firmware: the KIM-1's with gtk-rust-retro's assembler, while the SDK-85's are already HEX files, with
-their source as comments.
+firmware: the KIM-1's with gtk-rust-retro's assembler, the SDK-85's are already HEX files with their
+source as comments, and the SDK-86's use the GNU assembler.
 
 ## Monitor ROMs
 
@@ -124,18 +156,38 @@ so programs that write segments or handle interrupts there need changes here.
 The timer interrupts through TRAP, which stops the program, as the real monitor uses it to single
 step. The teletype monitor's own commands are not included.
 
+### SDK-86
+
+Without a ROM, a built-in monitor takes the place of the keypad monitor. It was written from the
+original's code and does the same for every key, with three exceptions. Stepping an `INT 3` stops the
+program, where the original steps into its own ROM. It needs less of the program's stack. And there
+is no ROM to look at: `FE000-FFFFF` reads as `FF`.
+
+To use the original, put its 8K in `roms/sdk86.bin` (`FE000-FFFFF`, so with the ROMs that begin at
+`FE000` first) and build again. That includes the serial monitor: `2 FE00:0 .` starts it on the
+teletype. It drops characters that arrive while it echoes, so type at normal speed.
+
+The display follows the manual and the original ROM: digits are numbered from the right in the
+8279's memory, and `+` and `-` have codes 13h and 12h. In gtk-rust-retro's `sdk86` these are the
+other way round, so programs that write digits or read those keys need changes here.
+
 ## Tests
 
 `test/run.sh` runs the cores' tests and taps through the front panels on the PC, leaving
-pictures of them in `build/host/pictures`. Two more CPU tests run if these are set:
+pictures of them in `build/host/pictures`. More tests run if these are set:
 
 - `M6502_TEST`: Klaus Dormann's `6502_functional_test.bin`
 - `TST8080`: the 8080/8085 diagnostic `TST8080.COM`
+- `SDK86_ROM`: a dump of the SDK-86's ROM (or put it in `roms/sdk86.bin`). The tests then press the
+  same random keys on the original and the built-in monitor and compare them. `SDK86_SEED` picks
+  other keys.
 
 ## Source layout
 
 - `src/mos6502.*`, `src/riot6530.h`, `src/kim1.*`: the KIM-1, independent of Arduino
 - `src/i8085.*`, `src/sdk85.*`: the SDK-85, likewise
+- `src/i8086.*`, `src/sdk86.*`: the SDK-86, likewise
+- `src/i8279.*`: the keyboard and display controller of both SDKs
 - `src/tape.*`: paper tape and Intel HEX
 - `src/*_ui.*`: the LVGL front panels, sharing the parts in `src/panel.*`
 - `src/*_emulator.*`: join those into entries on the homepage

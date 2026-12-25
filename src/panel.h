@@ -17,20 +17,23 @@ constexpr uint32_t kKeyFace = 0xE9E4D4, kFunctionFace = 0xC9C09C, kStopFace = 0x
 class Menu;
 void createHeader(lv_obj_t *screen, const char *name, const char *remark, void (*goHome)(), Menu &menu);
 
-// Six seven-segment digits in groups of four and two.
+// Six or eight seven-segment digits, the first four in a group.
 class LedDisplay {
 public:
-    static constexpr int kDigits = 6, kSegments = 8; // a-g and the point
+    static constexpr int kMaxDigits = 8, kSegments = 8; // a-g and the point
 
-    void create(lv_obj_t *screen, bool points);
+    void create(lv_obj_t *screen, int digits, bool points);
     // Brightness from 0 to 1. Small changes are ignored, because a program's
     // scan and the screen updates aren't in step.
     void set(int digit, int segment, float level);
 
 private:
-    lv_obj_t *_segments[kDigits][kSegments] = {};
-    float _shown[kDigits][kSegments] = {};
+    lv_obj_t *_segments[kMaxDigits][kSegments] = {};
+    float _shown[kMaxDigits][kSegments] = {};
+    lv_image_dsc_t _images[kSegments] = {};
+    lv_point_t _offsets[kSegments] = {};
 
+    void drawMasks(float scale);
     void draw(int digit, int segment, float level);
 };
 
@@ -39,12 +42,16 @@ struct Field {
     int x;
 };
 
+// Fields either have their names above, in one row, or to the left, in rows.
+enum class FieldLayout : uint8_t { Row, Table };
+
 // Registers and a status line, or the teletype after a tap.
 class InfoPanel {
 public:
-    static constexpr int kMaxFields = 8;
+    static constexpr int kMaxFields = 14, kTableColumns = 5;
 
-    void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont);
+    void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
+                FieldLayout layout = FieldLayout::Row);
     void setField(int i, const char *text);
     void setStatus(const char *text);
 

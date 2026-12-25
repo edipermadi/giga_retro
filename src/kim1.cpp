@@ -81,9 +81,9 @@ void Kim1::write(uint16_t addr, uint8_t value) {
     }
 }
 
-bool Kim1::poke(uint16_t addr, uint8_t value) {
+bool Kim1::poke(uint32_t addr, uint8_t value) {
     const uint16_t a = addr & 0x1FFF;
-    if (!isRam(a)) return false;
+    if (addr > 0xFFFF || !isRam(a)) return false;
     _mem[a] = value;
     return true;
 }

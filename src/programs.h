@@ -11,6 +11,6 @@ struct ProgramList {
     const Program *items;
     int count;
 };
-extern const ProgramList kKim1Programs, kSdk85Programs;
+extern const ProgramList kKim1Programs, kSdk85Programs, kSdk86Programs;
 
 } // namespace retro

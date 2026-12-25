@@ -21,13 +21,9 @@ void setText(lv_obj_t *label, const char *text) {
     if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
 }
 
-// Each segment is an antialiased mask, drawn once at startup and tinted by its
-// brightness, so that changing one redraws only its own few pixels.
+// The sizes of a large digit. Eight digits are drawn smaller.
 constexpr float kDigitW = 44, kDigitH = 90, kThick = 9, kSlant = 0.1f;
-constexpr int kDigitPitch = 68, kGroupGap = 26;
-
-lv_image_dsc_t segmentImage[LedDisplay::kSegments];
-lv_point_t segmentOffset[LedDisplay::kSegments];
+constexpr float kDigitPitch = 68, kGroupGap = 26, kEightScale = 0.76f;
 
 struct Point {
     float x, y;
@@ -78,45 +74,6 @@ bool inside(const Point *shape, int n, float x, float y) {
     return !(left && right);
 }
 
-void drawSegmentMasks() {
-    if (segmentImage[0].data) return; // both machines use the same ones
-    alignas(LV_DRAW_BUF_ALIGN) static uint8_t pixels[8192];
-    size_t used = 0;
-    for (int s = 0; s < LedDisplay::kSegments; s++) {
-        Point shape[kMaxCorners];
-        const int corners = segmentShape(s, shape);
-        float x1 = shape[0].x, x2 = x1, y1 = shape[0].y, y2 = y1;
-        for (int i = 0; i < corners; i++) {
-            const Point &p = shape[i];
-            x1 = fminf(x1, p.x), x2 = fmaxf(x2, p.x);
-            y1 = fminf(y1, p.y), y2 = fmaxf(y2, p.y);
-        }
-        const int left = int(floorf(x1)), top = int(floorf(y1));
-        const int w = int(ceilf(x2)) - left, h = int(ceilf(y2)) - top;
-        segmentOffset[s] = {left, top};
-        const size_t size = size_t(w) * h;
-        LV_ASSERT(used + size <= sizeof pixels);
-        uint8_t *mask = &pixels[used];
-        used = (used + size + LV_DRAW_BUF_ALIGN - 1) & ~size_t(LV_DRAW_BUF_ALIGN - 1);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int covered = 0; // of 4x4 sample points
-                for (int i = 0; i < 16; i++)
-                    covered += inside(shape, corners, left + x + (i % 4 + 0.5f) / 4, top + y + (i / 4 + 0.5f) / 4);
-                mask[y * w + x] = uint8_t(covered * 255 / 16);
-            }
-        }
-        lv_image_dsc_t &d = segmentImage[s];
-        d.header.magic = LV_IMAGE_HEADER_MAGIC;
-        d.header.cf = LV_COLOR_FORMAT_A8;
-        d.header.w = w;
-        d.header.h = h;
-        d.header.stride = w;
-        d.data = mask;
-        d.data_size = size;
-    }
-}
-
 } // namespace
 
 // --- Header ----------------------------------------------------------------
@@ -135,18 +92,60 @@ void panel::createHeader(lv_obj_t *screen, const char *name, const char *remark,
 
 // --- LED display -----------------------------------------------------------
 
-void LedDisplay::create(lv_obj_t *screen, bool points) {
-    drawSegmentMasks();
+// Each segment is an antialiased mask, drawn once and tinted by its brightness,
+// so that changing one redraws only its own few pixels.
+void LedDisplay::drawMasks(float scale) {
+    for (int s = 0; s < kSegments; s++) {
+        Point shape[kMaxCorners];
+        const int corners = segmentShape(s, shape);
+        for (Point &p : shape) p = {p.x * scale, p.y * scale};
+        float x1 = shape[0].x, x2 = x1, y1 = shape[0].y, y2 = y1;
+        for (int i = 0; i < corners; i++) {
+            const Point &p = shape[i];
+            x1 = fminf(x1, p.x), x2 = fmaxf(x2, p.x);
+            y1 = fminf(y1, p.y), y2 = fmaxf(y2, p.y);
+        }
+        const int left = int(floorf(x1)), top = int(floorf(y1));
+        const int w = int(ceilf(x2)) - left, h = int(ceilf(y2)) - top;
+        _offsets[s] = {left, top};
+        const size_t size = size_t(w) * h;
+        auto *mask = static_cast<uint8_t *>(lv_malloc(size)); // kept for good
+        LV_ASSERT_MALLOC(mask);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int covered = 0; // of 4x4 sample points
+                for (int i = 0; i < 16; i++)
+                    covered += inside(shape, corners, left + x + (i % 4 + 0.5f) / 4, top + y + (i / 4 + 0.5f) / 4);
+                mask[y * w + x] = uint8_t(covered * 255 / 16);
+            }
+        }
+        lv_image_dsc_t &d = _images[s];
+        d.header.magic = LV_IMAGE_HEADER_MAGIC;
+        d.header.cf = LV_COLOR_FORMAT_A8;
+        d.header.w = w;
+        d.header.h = h;
+        d.header.stride = w;
+        d.data = mask;
+        d.data_size = size;
+    }
+}
+
+void LedDisplay::create(lv_obj_t *screen, int digits, bool points) {
+    LV_ASSERT(digits <= kMaxDigits);
+    const float scale = digits > 6 ? kEightScale : 1;
+    drawMasks(scale);
     lv_obj_t *lens = makeBox(screen, kMargin, 50, kInner, 134, kLens, 10);
     lv_obj_set_style_border_width(lens, 2, 0);
     lv_obj_set_style_border_color(lens, lv_color_hex(0x000000), 0);
-    const int width = 5 * kDigitPitch + kGroupGap + int(kDigitW + kDigitH * kSlant);
-    for (int d = 0; d < kDigits; d++) {
-        const int x = (kInner - width) / 2 + d * kDigitPitch + (d >= 4 ? kGroupGap : 0);
+    const int pitch = int(kDigitPitch * scale), gap = int(kGroupGap * scale);
+    const int width = (digits - 1) * pitch + gap + int((kDigitW + kDigitH * kSlant) * scale);
+    const int top = 20 + int(kDigitH * (1 - scale) / 2);
+    for (int d = 0; d < digits; d++) {
+        const int x = (kInner - width) / 2 + d * pitch + (d >= 4 ? gap : 0);
         for (int s = 0; s < (points ? kSegments : kSegments - 1); s++) {
             lv_obj_t *o = _segments[d][s] = lv_image_create(lens);
-            lv_image_set_src(o, &segmentImage[s]);
-            lv_obj_set_pos(o, x + segmentOffset[s].x, 20 + segmentOffset[s].y);
+            lv_image_set_src(o, &_images[s]);
+            lv_obj_set_pos(o, x + _offsets[s].x, top + _offsets[s].y);
             lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
             draw(d, s, 0);
         }
@@ -168,7 +167,8 @@ void LedDisplay::set(int d, int s, float level) {
 
 // --- Information panel -----------------------------------------------------
 
-void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont) {
+void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
+                       FieldLayout layout) {
     LV_ASSERT(count <= kMaxFields);
     lv_obj_t *box = makeBox(screen, kMargin, 194, kInner, 114, kPanel, 8);
     lv_obj_set_clickable(box, true);
@@ -183,14 +183,16 @@ void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const l
     lv_obj_set_clickable(_registers, false);
     lv_obj_set_clickable(_tty, false);
 
+    const bool table = layout == FieldLayout::Table;
     for (int i = 0; i < count; i++) {
-        makeLabel(_registers, fields[i].x, 8, &lv_font_montserrat_14, kDim, fields[i].name);
-        _values[i] = makeLabel(_registers, fields[i].x, 28, valueFont, kText, "");
+        const int x = fields[i].x, y = 8 + (table ? i / kTableColumns * 19 : 0);
+        makeLabel(_registers, x, y, &lv_font_montserrat_14, kDim, fields[i].name);
+        _values[i] = makeLabel(_registers, x + (table ? 26 : 0), y + (table ? 0 : 20), valueFont, kText, "");
     }
-    _status = makeLabel(_registers, 14, 56, &lv_font_montserrat_18, kAccent, "");
+    _status = makeLabel(_registers, 14, table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
     lv_obj_set_width(_status, kInner - 28);
     lv_label_set_long_mode(_status, LV_LABEL_LONG_DOT);
-    makeLabel(_registers, 14, 90, &lv_font_montserrat_14, kDim, "Tap here for the teletype");
+    makeLabel(_registers, 14, table ? 92 : 90, &lv_font_montserrat_14, kDim, "Tap here for the teletype");
     _ttyLabel = makeLabel(_tty, 12, 10, &lv_font_unscii_16, kText, "");
     lv_obj_set_style_text_line_space(_ttyLabel, 3, 0);
     showTty(false);

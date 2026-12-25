@@ -117,7 +117,7 @@ void sdk85_ui::create(lv_obj_t *on, Sdk85 &machine, retro::TapeLoader &loader, v
     screen = on;
     createHeader(screen, "SDK-85", "SOD", goHome, menu);
     sodLight = makeBox(screen, 176, 19, 12, 12, 0x34100D, LV_RADIUS_CIRCLE);
-    leds.create(screen, true);
+    leds.create(screen, Sdk85::kDigits, true);
     static const Field fields[] = {{"PC", 14},  {"A", 78},   {"BC", 116},   {"DE", 178},
                                    {"HL", 240}, {"SP", 302}, {"FLAGS", 370}};
     info.create(screen, fields, 7, &lv_font_montserrat_18);

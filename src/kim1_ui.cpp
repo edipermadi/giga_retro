@@ -115,7 +115,7 @@ void kim1_ui::create(lv_obj_t *on, Kim1 &machine, retro::TapeLoader &loader, voi
     kim = &machine;
     screen = on;
     createHeader(screen, "KIM-1", kim->usesRom() ? "original ROM" : "built-in monitor", goHome, menu);
-    leds.create(screen, false);
+    leds.create(screen, Kim1::kDigits, false);
     static const Field fields[] = {{"PC", 14}, {"A", 98}, {"X", 150}, {"Y", 202}, {"SP", 254}, {"FLAGS", 314}};
     info.create(screen, fields, 6, &lv_font_unscii_16);
     createKeypad();

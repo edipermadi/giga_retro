@@ -51,54 +51,6 @@ constexpr uint8_t kRegisterCount = sizeof kRegisters / sizeof *kRegisters;
 
 } // namespace
 
-// --- 8279 ------------------------------------------------------------------
-
-void I8279::clearDisplay(uint8_t v) { memset(display, v, sizeof display); }
-
-void I8279::press(uint8_t code) {
-    if (_count < sizeof _fifo) _fifo[_count++] = code;
-    else _overrun = true;
-}
-
-uint8_t I8279::popKey() {
-    if (!_count) return 0;
-    const uint8_t code = _fifo[0];
-    memmove(_fifo, _fifo + 1, --_count);
-    return code;
-}
-
-uint8_t I8279::readData() {
-    if (!_readDisplay) return popKey();
-    const uint8_t v = display[_address];
-    if (_increment) _address = (_address + 1) & 0x0F;
-    return v;
-}
-
-void I8279::writeData(uint8_t v) {
-    display[_address] = v;
-    if (_increment) _address = (_address + 1) & 0x0F;
-}
-
-void I8279::command(uint8_t v) {
-    switch (v >> 5) {
-    case 2: _readDisplay = false; break; // read the keys
-    case 3: // read the display
-    case 4: // write the display
-        _readDisplay = v >> 5 == 3;
-        _increment = v & 0x10;
-        _address = v & 0x0F;
-        break;
-    case 6: // clear
-        if (v & 0x11) clearDisplay((v & 0x0C) == 0x0C ? 0xFF : (v & 0x0C) == 0x08 ? 0x20 : 0x00);
-        if (v & 0x03) {
-            _count = 0;
-            _overrun = false;
-        }
-        break;
-    default: break; // modes and clock: nothing to emulate
-    }
-}
-
 // --- 8155 ------------------------------------------------------------------
 
 uint8_t I8155::read(uint8_t reg) {
@@ -161,6 +113,7 @@ Sdk85::Sdk85() {
 void Sdk85::reset() {
     _cpu.reset();
     _kbd = I8279();
+    memset(_kbd.display, 0xFF, sizeof _kbd.display); // dark
     _io[0].write(0, 0x40); // stops the timers
     _io[1].write(0, 0x40);
     coldStart();
@@ -189,7 +142,7 @@ uint8_t Sdk85::peek(uint16_t a) const {
     return 0xFF;
 }
 
-bool Sdk85::poke(uint16_t a, uint8_t value) {
+bool Sdk85::poke(uint32_t a, uint8_t value) {
     if (a >= 0x2000 && a < 0x2800) _ram[0][a & 0xFF] = value;
     else if (a >= 0x2800 && a < 0x3000 && expandedRam) _ram[1][a & 0xFF] = value;
     else return false;
@@ -319,7 +272,7 @@ void Sdk85::signOn() {
     _kbd.display[0] = uint8_t(~kDash);
 }
 
-void Sdk85::setStart(uint16_t addr) { save(PSAV, addr); }
+void Sdk85::setStart(uint16_t, uint16_t offset) { save(PSAV, offset); }
 
 void Sdk85::show(Field f, const uint8_t *characters, bool point) {
     uint8_t *out = &_kbd.display[f == AddressField ? 0 : 4];

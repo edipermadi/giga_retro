@@ -9,9 +9,9 @@ class LoadTarget {
 public:
     virtual void reset() = 0;
     // Stores into RAM; returns false if there is none at the address.
-    virtual bool poke(uint16_t addr, uint8_t value) = 0;
-    // Makes GO run the program at this address.
-    virtual void setStart(uint16_t addr) = 0;
+    virtual bool poke(uint32_t addr, uint8_t value) = 0;
+    // Makes GO run the program at this address. Only the 8086 has segments.
+    virtual void setStart(uint16_t segment, uint16_t offset) = 0;
 
 protected:
     ~LoadTarget() = default;
@@ -33,6 +33,7 @@ public:
     // Forgets an unfinished tape, so the next record starts a new one.
     void restart() { _loading = false; }
 
+    uint16_t startSegment() const { return _startSegment; }
     uint16_t start() const { return _start; }
     unsigned bytes() const { return _bytes; }
     // What was wrong with the tape so far, or null.
@@ -41,10 +42,12 @@ public:
 private:
     LoadTarget &_machine;
     bool _loading = false;
-    uint16_t _start = 0;
+    uint16_t _segment = 0; // of the records, from the last segment record
+    uint16_t _startSegment = 0, _start = 0;
     unsigned _bytes = 0;
     const char *_error = nullptr;
 
+    void setStart(uint16_t segment, uint16_t offset);
     Result store(uint16_t addr, const uint8_t *data, unsigned count);
 };
 

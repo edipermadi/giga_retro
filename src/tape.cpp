@@ -14,16 +14,20 @@ int hexDigit(char c) {
 
 } // namespace
 
+void TapeLoader::setStart(uint16_t segment, uint16_t offset) {
+    _startSegment = segment;
+    _start = offset;
+    _machine.setStart(segment, offset);
+}
+
 TapeLoader::Result TapeLoader::store(uint16_t addr, const uint8_t *data, unsigned count) {
-    if (_bytes == 0) {
-        _start = addr;
-        _machine.reset();
-    }
+    if (_bytes == 0) _machine.reset();
+    const bool first = _bytes == 0;
     for (unsigned i = 0; i < count; i++) {
-        if (_machine.poke(addr + i, data[i])) _bytes++;
+        if (_machine.poke((uint32_t(_segment) << 4) + uint16_t(addr + i), data[i])) _bytes++;
         else _error = "no RAM at some addresses";
     }
-    _machine.setStart(_start);
+    if (first) setStart(_segment, addr);
     return _error ? Failed : Stored;
 }
 
@@ -32,6 +36,7 @@ TapeLoader::Result TapeLoader::line(const char *text) {
     if (!_loading) {
         _loading = true;
         _bytes = 0;
+        _segment = 0;
         _error = nullptr;
     }
 
@@ -65,10 +70,10 @@ TapeLoader::Result TapeLoader::line(const char *text) {
         _loading = false;
         return _error ? Failed : Finished;
     }
-    if (intel && rec[3] == 3 && rec[0] == 4 && _bytes) { // the start address
-        _start = uint16_t(rec[6] << 8 | rec[7]);
-        _machine.setStart(_start);
-    }
+    const uint16_t value = intel ? uint16_t(rec[4] << 8 | rec[5]) : 0;
+    if (intel && rec[3] == 2 && rec[0] == 2) _segment = value;
+    if (intel && rec[3] == 4 && rec[0] == 2) _segment = uint16_t(value << 12);
+    if (intel && rec[3] == 3 && rec[0] == 4 && _bytes) setStart(value, uint16_t(rec[6] << 8 | rec[7]));
     if (intel && rec[3] != 0) return Ignored;
     return store(uint16_t(rec[1] << 8 | rec[2]), rec + header, rec[0]);
 }

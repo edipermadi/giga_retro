@@ -67,8 +67,8 @@ public:
     void setPoint(uint16_t a);
 
     uint8_t peek(uint16_t addr) const { return _mem[addr & 0x1FFF]; }
-    bool poke(uint16_t addr, uint8_t value) override;
-    void setStart(uint16_t addr) override { setPoint(addr); }
+    bool poke(uint32_t addr, uint8_t value) override;
+    void setStart(uint16_t, uint16_t offset) override { setPoint(offset); }
 
     // Zero page locations the monitor uses.
     enum : uint8_t {
