@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <initializer_list>
+
 #include "emulator.h"
 #include "widgets.h"
 
@@ -168,34 +170,44 @@ void LedDisplay::set(int d, int s, float level) {
 // --- Information panel -----------------------------------------------------
 
 void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
-                       FieldLayout layout, const char *remark) {
+                       FieldLayout layout, CodeStyle style, bool teletype) {
     LV_ASSERT(count <= kMaxFields);
-    lv_obj_t *box = makeBox(screen, kMargin, 194, kInner, 114, kPanel, 8);
-    lv_obj_set_clickable(box, !remark);
-    lv_obj_add_event_cb(box,
-                        [](lv_event_t *e) {
-                            auto *self = static_cast<InfoPanel *>(lv_event_get_user_data(e));
-                            self->showTty(lv_obj_is_hidden(self->_tty));
-                        },
-                        LV_EVENT_CLICKED, this);
-    _registers = makeBox(box, 0, 0, kInner, 114, kPanel, 8);
-    _tty = makeBox(box, 0, 0, kInner, 114, kPanel, 8);
-    lv_obj_set_clickable(_registers, false);
-    lv_obj_set_clickable(_tty, false);
-
+    constexpr int top = 194, codeHeight = 114;
+    const int codeTop = codeBottom(layout) - codeHeight;
+    lv_obj_t *registers = makeBox(screen, kMargin, top, kInner, codeTop - 8 - top, kPanel, 8);
     const bool table = layout == FieldLayout::Table;
     for (int i = 0; i < count; i++) {
         const int x = fields[i].x, y = 8 + (table ? i / kTableColumns * 19 : 0);
-        makeLabel(_registers, x, y, &lv_font_montserrat_14, kDim, fields[i].name);
-        _values[i] = makeLabel(_registers, x + (table ? 30 : 0), y + (table ? 0 : 20), valueFont, kText, "");
+        makeLabel(registers, x, y, &lv_font_montserrat_14, kDim, fields[i].name);
+        _values[i] = makeLabel(registers, x + (table ? 30 : 0), y + (table ? 0 : 20), valueFont, kText, "");
     }
-    _status = makeLabel(_registers, 14, table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
+    _status = makeLabel(registers, 14, table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
     lv_obj_set_width(_status, kInner - 28);
     lv_label_set_long_mode(_status, LV_LABEL_LONG_DOT);
-    makeLabel(_registers, 14, table ? 92 : 90, &lv_font_montserrat_14, kDim,
-              remark ? remark : "Tap here for the teletype");
+
+    _code = makeBox(screen, kMargin, codeTop, kInner, codeHeight, kPanel, 8);
+    for (int i = 0; i < kCodeLines; i++) {
+        const int y = 10 + i * 19;
+        if (style == CodeStyle::Narrow) {
+            _codeLines[i] = makeLabel(_code, 6, y, &lv_font_unscii_16, kText, "");
+            continue;
+        }
+        static const int columns[kCodeColumns] = {8, 24, 74, 206};
+        for (int c = 0; c < kCodeColumns; c++)
+            _codeColumns[i][c] = makeLabel(_code, columns[c], y, &lv_font_montserrat_14, kText, "");
+    }
+    _tty = makeBox(screen, kMargin, codeTop, kInner, codeHeight, kPanel, 8);
     _ttyLabel = makeLabel(_tty, 12, 10, &lv_font_unscii_16, kText, "");
     lv_obj_set_style_text_line_space(_ttyLabel, 3, 0);
+    for (lv_obj_t *box : {_code, _tty}) {
+        lv_obj_set_clickable(box, teletype);
+        lv_obj_add_event_cb(box,
+                            [](lv_event_t *e) {
+                                auto *self = static_cast<InfoPanel *>(lv_event_get_user_data(e));
+                                self->showTty(!self->_ttyShown);
+                            },
+                            LV_EVENT_CLICKED, this);
+    }
     showTty(false);
 }
 
@@ -203,9 +215,47 @@ void InfoPanel::setField(int i, const char *text) { setText(_values[i], text); }
 void InfoPanel::setStatus(const char *text) { setText(_status, text); }
 
 void InfoPanel::showTty(bool on) {
-    lv_obj_set_hidden(_registers, on);
+    _ttyShown = on;
+    lv_obj_set_hidden(_code, on);
     lv_obj_set_hidden(_tty, !on);
 }
+
+static void setMarked(lv_obj_t *label, const char *text, bool marked) {
+    setText(label, text);
+    const lv_color_t color = lv_color_hex(marked ? kAccent : kText);
+    if (!lv_color_eq(lv_obj_get_style_text_color(label, LV_PART_MAIN), color))
+        lv_obj_set_style_text_color(label, color, 0);
+}
+
+void InfoPanel::setCode(const retro::CodeWindow &code) {
+    for (int i = 0; i < kCodeLines; i++) {
+        const bool current = i == code.current();
+        if (_codeColumns[i][0]) {
+            const char *line = code.line(i);
+            char address[5] = "", bytes[2 * retro::kCodeBytes + 1] = "";
+            snprintf(address, sizeof address, "%.4s", line);
+            sscanf(line + 5, "%12s", bytes);
+            const char *const columns[kCodeColumns] = {current ? ">" : "", address, bytes, line + code.textColumn()};
+            for (int c = 0; c < kCodeColumns; c++) setMarked(_codeColumns[i][c], columns[c], current);
+            continue;
+        }
+        char text[32];
+        snprintf(text, sizeof text, "%c%.30s", current ? '>' : ' ', code.line(i));
+        setCodeLine(i, text, current);
+    }
+}
+
+void InfoPanel::setNoCode(uint16_t at, const char *name, const char *cpu) {
+    char text[32];
+    snprintf(text, sizeof text, ">%04X %s", at, name);
+    setCodeLine(0, text, true);
+    setCodeLine(1, " In the built-in monitor,", false);
+    snprintf(text, sizeof text, " which has no %s code", cpu);
+    setCodeLine(2, text, false);
+    for (int i = 3; i < kCodeLines; i++) setCodeLine(i, "", false);
+}
+
+void InfoPanel::setCodeLine(int i, const char *text, bool current) { setMarked(_codeLines[i], text, current); }
 
 void InfoPanel::newLine() {
     memmove(_text[0], _text[1], sizeof _text - sizeof _text[0]);

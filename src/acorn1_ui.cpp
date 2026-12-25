@@ -29,6 +29,16 @@ void updateDisplay() {
         for (int s = 0; s < Acorn1::kSegments; s++) leds.set(d, s, now[d][s]);
 }
 
+// The monitor's routines and variables, by the names in the manual
+const retro::Symbol kSymbols[] = {
+    {0xFE00, "QUAD"}, {0xFE0C, "DISPLAY"}, {0xFE5E, "MHEXTD"}, {0xFE60, "RDHEXTD"}, {0xFE64, "QHEXTD1"},
+    {0xFE66, "QHEXTD2"}, {0xFE6F, "DHEXTD"}, {0xFE7A, "HEXTD"}, {0xFE88, "QDATFET"}, {0xFEA0, "COM16"},
+    {0xFEA6, "NOINC"}, {0xFEB1, "PUTBYTE"}, {0xFECD, "WAIT"}, {0xFEDD, "GETBYTE"}, {0xFEF3, "RESET"},
+    {0xFF04, "RESTART"}, {0xFFB3, "BREAK"}, {0xFFEA, "FONT"}, {0x000D, "KEY"}, {0x000E, "REPEAT"},
+    {0x000F, "EXEC"}, {0x0010, "D"}, {0x001B, "RECAL"}, {0x001C, "USERNMI"}, {0x001E, "USERIRQ"},
+};
+retro::CodeWindow code(retro::disassemble6502, [](uint16_t a) { return acorn->codeByte(a); }, kSymbols, sizeof kSymbols / sizeof *kSymbols);
+
 void updateInfo() {
     const Acorn1::Registers r = acorn->registers();
     char text[16];
@@ -44,6 +54,10 @@ void updateInfo() {
         if (i != 2 && !(r.p & 0x80 >> i)) text[i] = '.';
     info.setField(5, text);
     info.setStatus(*note ? note : acorn->status());
+    // M can point at an operand; the others are where an instruction starts.
+    const bool modifying = acorn->inMonitor() && acorn->peek(Acorn1::Digits) == 0xF7;
+    code.follow(acorn->codeAddress(), !modifying);
+    info.setCode(code);
 }
 
 // --- Keypad ----------------------------------------------------------------
@@ -83,7 +97,7 @@ void createKey(const KeyCap &cap, int x, int y, int w, int h) {
                                cap.code == Acorn1::Reset ? &lv_font_montserrat_18 : &lv_font_montserrat_28, cap.text);
     if (*cap.legend) {
         lv_obj_align(lv_obj_get_child(key, 0), LV_ALIGN_CENTER, 0, -8);
-        lv_obj_align(makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x5A5A4E, cap.legend), LV_ALIGN_BOTTOM_MID, 0, -10);
+        lv_obj_align(makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x5A5A4E, cap.legend), LV_ALIGN_BOTTOM_MID, 0, -7);
     }
     lv_obj_set_ext_click_area(key, kKeyGap / 2);
     for (lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
@@ -91,10 +105,11 @@ void createKey(const KeyCap &cap, int x, int y, int w, int h) {
 }
 
 void createKeypad() {
-    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 92;
+    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 74;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Row) + kKeyGap;
     for (int i = 0; i < kRows * kColumns; i++)
-        createKey(kKeyCaps[i], kMargin + i % kColumns * (w + kKeyGap), kKeypadTop + i / kColumns * (h + kKeyGap), w, h);
-    createKey(kResetKey, kMargin, kKeypadTop + kRows * (h + kKeyGap), kInner, 56);
+        createKey(kKeyCaps[i], kMargin + i % kColumns * (w + kKeyGap), top + i / kColumns * (h + kKeyGap), w, h);
+    createKey(kResetKey, kMargin, top + kRows * (h + kKeyGap), kInner, 54);
 }
 
 } // namespace
@@ -105,7 +120,7 @@ void acorn1_ui::create(lv_obj_t *on, Acorn1 &machine, retro::TapeLoader &loader,
     createHeader(screen, "System 1", acorn->usesRom() ? "original ROM" : "built-in", goHome, menu);
     leds.create(screen, Acorn1::kDigits, true, false);
     static const Field fields[] = {{"PC", 14}, {"A", 98}, {"X", 150}, {"Y", 202}, {"SP", 254}, {"FLAGS", 314}};
-    info.create(screen, fields, 6, &lv_font_unscii_16, FieldLayout::Row, "RAM for programs: $0200-$03FF");
+    info.create(screen, fields, 6, &lv_font_unscii_16, FieldLayout::Row, CodeStyle::Narrow, false);
     createKeypad();
     menu.create(screen, loader, retro::kAcorn1Programs, "G twice", nullptr, 0, setNote);
 

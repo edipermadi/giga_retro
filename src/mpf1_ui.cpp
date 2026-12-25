@@ -29,6 +29,24 @@ void updateDisplay() {
         for (int s = 0; s < Mpf1::kSegments; s++) leds.set(d, s, now[d][s]);
 }
 
+// The monitor's routines, by the names in the manual
+const retro::Symbol kSymbols[] = {
+    {0x05DE, "TONE1K"}, {0x05E2, "TONE2K"}, {0x05E4, "TONE"}, {0x05F6, "RAMCHK"},
+    {0x05FE, "SCAN"}, {0x0624, "SCAN1"}, {0x0678, "HEX7SG"}, {0x0689, "HEX7"},
+};
+retro::CodeWindow code(retro::disassembleZ80, [](uint16_t a) { return mpf->codeByte(a); }, kSymbols,
+                       sizeof kSymbols / sizeof *kSymbols);
+
+void updateCode(uint16_t pc) {
+    const uint16_t at = mpf->codeAddress();
+    if (!mpf->hasCode(at)) {
+        info.setNoCode(at, code.name(at), "Z80");
+        return;
+    }
+    code.follow(at, !mpf->inMonitor() || at == pc);
+    info.setCode(code);
+}
+
 void updateInfo() {
     const Mpf1::Registers r = mpf->registers();
     const uint16_t values[] = {r.main[0], r.main[1], r.main[2], r.main[3], r.ix, r.shadow[0], r.shadow[1],
@@ -43,6 +61,7 @@ void updateInfo() {
     info.setField(i++, text);
     info.setField(i, r.iff ? "on" : "off");
     info.setStatus(*note ? note : mpf->status());
+    updateCode(r.pc);
 }
 
 // --- Keypad ----------------------------------------------------------------
@@ -80,17 +99,18 @@ void onKey(lv_event_t *e) {
 }
 
 void createKeypad() {
-    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 70;
+    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 55;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Table) + kKeyGap;
     for (int i = 0; i < kRows * kColumns; i++) {
         const KeyCap &cap = kKeyCaps[i];
         const uint32_t face = cap.code < 0x10 ? kKeyFace : cap.code >= Mpf1::Intr ? kStopFace : kFunctionFace;
         lv_obj_t *key = makeButton(screen, kMargin + i % kColumns * (w + kKeyGap),
-                                   kKeypadTop + i / kColumns * (h + kKeyGap), w, h, face,
+                                   top + i / kColumns * (h + kKeyGap), w, h, face,
                                    strlen(cap.text) == 1 ? &lv_font_montserrat_28 : &lv_font_montserrat_14, cap.text);
         if (*cap.legend) {
             lv_obj_align(lv_obj_get_child(key, 0), LV_ALIGN_CENTER, 0, -8);
             lv_obj_t *legend = makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x6A6A5E, cap.legend);
-            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -4);
+            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -2);
         }
         lv_obj_set_ext_click_area(key, kKeyGap / 2);
         for (lv_event_code_t code : {LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
@@ -108,7 +128,7 @@ void mpf1_ui::create(lv_obj_t *on, Mpf1 &machine, retro::TapeLoader &loader, voi
     static const Field fields[] = {{"AF", 14}, {"BC", 102}, {"DE", 190}, {"HL", 278}, {"IX", 366},
                                    {"AF'", 14}, {"BC'", 102}, {"DE'", 190}, {"HL'", 278}, {"IY", 366},
                                    {"PC", 14}, {"SP", 102}, {"I", 190}, {"INT", 278}};
-    info.create(screen, fields, 14, &lv_font_montserrat_14, FieldLayout::Table, "Sound: the 3.5 mm audio jack");
+    info.create(screen, fields, 14, &lv_font_montserrat_14, FieldLayout::Table, CodeStyle::Narrow, false);
     createKeypad();
     const Switch switches[] = {{"Extra 2K RAM", "$2000-$27FF", &mpf->expandedRam}};
     menu.create(screen, loader, retro::kMpf1Programs, "PC and GO", switches, 1, setNote);

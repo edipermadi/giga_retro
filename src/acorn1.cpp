@@ -29,6 +29,7 @@ void Acorn1::resetHardware() {
 void Acorn1::reset() {
     memset(_keys, 0, sizeof _keys);
     resetHardware();
+    _last = {}; // from another program
     const uint64_t ready = _cpu.cycles + 60000;
     while (_cpu.cycles < ready) step();
     _target = _cpu.cycles;
@@ -215,6 +216,23 @@ void Acorn1::run(uint32_t microseconds) {
 }
 
 // --- For the panel ---------------------------------------------------------
+
+uint16_t Acorn1::codeAddress() const {
+    if (inMonitor()) switch (peek(Digits)) { // the prompt
+        case 0xF7: return peekWord(ModifyAddress);
+        case 0x80: // ready: G would start here
+        case 0xF5: return peekWord(GoAddress);
+        case 0xF3: return peekWord(PointAddress);
+        default: break;
+        }
+    return registers().pc;
+}
+
+uint8_t Acorn1::codeByte(uint16_t addr) const {
+    const uint8_t value = peek(addr);
+    const bool stoppedHere = !value && inMonitor() && addr == _last.pc && addr == peekWord(PointAddress);
+    return stoppedHere ? peek(Saved) : value;
+}
 
 const char *Acorn1::status() const {
     switch (_tapeMode) {

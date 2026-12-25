@@ -80,7 +80,9 @@ static void testCommands(const uint8_t *rom) {
     CHECK(shown() == "A.0207 .FF");
     static const uint8_t typed[] = {0xA9, 0x77, 0x20, 0x60, 0xFE, 0x4C, 0x04, 0xFF};
     for (int i = 0; i < 8; i++) CHECK(m->peek(uint16_t(0x200 + i)) == typed[i]);
+    CHECK(m->codeAddress() == 0x207);
     keys("dd");
+    CHECK(m->codeAddress() == 0x205);
     CHECK(shown() == "A.0205 .4C");
     keys("G0200G");
     CHECK(m->inMonitor() && right() == "77" && m->registers().pc == 0x205);
@@ -96,9 +98,11 @@ static void testCommands(const uint8_t *rom) {
     CHECK(m->inMonitor() && shown() == "1122333C");
     CHECK(m->registers().pc == 0x20D && m->registers().x == 0x22 && m->registers().sp == 0xFF);
     keys("0");
-    CHECK(shown() == "020D01FC");
+    CHECK(shown() == "020D01FC" && m->codeAddress() == 0x20D);
+    CHECK(m->peek(0x20D) == 0 && m->codeByte(0x20D) == 0xEA && m->codeByte(0x20E) == 0x69);
     keys("P020DP"); // takes it out again
     CHECK(m->peek(0x20D) == 0xEA);
+    CHECK(m->codeByte(0x20D) == 0xEA);
     keys("R"); // goes on: 11 + 19 in decimal
     CHECK(m->inMonitor() && right() == "30");
 
@@ -144,12 +148,17 @@ static void testPrograms(const uint8_t *rom) {
     m.reset(new Acorn1(rom));
     run(100);
     load(0); // Counter
+    CHECK(m->codeAddress() == 0x200);
     keys("GG");
     run(10000);
     CHECK(!m->inMonitor());
     const int count = atoi(shown().c_str() + 2);
     if (count < 90 || count > 115) printf("count %d\n", count);
     CHECK(count >= 90 && count <= 115);
+    for (int i = 0; i < 1000; i++) { // stays in the program, also while it calls the monitor
+        m->run(777);
+        CHECK(m->codeAddress() >= 0x200 && m->codeAddress() < 0x240);
+    }
     keys("0");
     CHECK(atoi(shown().c_str() + 2) < 5);
     keys("x");

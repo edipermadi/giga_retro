@@ -187,6 +187,14 @@ void Sdk85::tick(uint32_t cycles) {
     if (_io[0].tick(cycles) && !_inMonitor) _cpu.trap = true; // wired to TIMER OUT
 }
 
+void Sdk85::stepCpu() {
+    const uint16_t pc = _cpu.pc, sp = _cpu.sp;
+    const uint32_t cycles = _cpu.step();
+    if (pc >= kRomEnd && _cpu.pc < kRomEnd)
+        _caller = _cpu.sp == uint16_t(sp - 2) ? uint16_t(peek(_cpu.sp) | peek(uint16_t(_cpu.sp + 1)) << 8) : pc;
+    tick(cycles);
+}
+
 void Sdk85::run(uint32_t microseconds) {
     const uint64_t thousandths = uint64_t(microseconds) * 3072 + _partialCycle;
     _target += thousandths / 1000;
@@ -205,7 +213,7 @@ void Sdk85::run(uint32_t microseconds) {
         } else if (_cpu.pc < kRomEnd && !_cpu.halted && !_cpu.interruptPending()) {
             romRoutine();
         } else {
-            tick(_cpu.step());
+            stepCpu();
         }
     }
 }
@@ -401,8 +409,17 @@ void Sdk85::step() {
     restoreRegisters();
     _inMonitor = false;
     _stepping = true;
-    tick(_cpu.step());
+    stepCpu();
 }
+
+uint16_t Sdk85::codeAddress() const {
+    if (!_inMonitor) return _cpu.pc < kRomEnd ? _caller : _cpu.pc;
+    if (_state == SubstData) return saved(CURAD);
+    if (_typed && (_state == SubstAddress || _state == GoAddress || _state == StepAddress)) return _value;
+    return saved(PSAV);
+}
+
+bool Sdk85::hasCode(uint16_t a) { return a >= kRomEnd || (a >= DSPTB && a < DSPTB + sizeof kCharacters); }
 
 const char *Sdk85::prompt() const {
     switch (_state) {

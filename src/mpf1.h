@@ -62,6 +62,11 @@ public:
     };
     Registers registers() const;
     const char *status() const; // what the machine is doing
+    // Where a disassembly should look: the address on the display while digits
+    // change that or its data, otherwise the program, also while it calls the ROM.
+    uint16_t codeAddress() const;
+    uint8_t codeByte(uint16_t addr) const; // the original one at the breakpoint
+    bool hasCode(uint16_t addr) const { return _rom || addr >= KeyCodes; } // or it is a built-in routine
 
     // LoadTarget
     void reset() override;
@@ -103,6 +108,7 @@ private:
     bool _pioMaskNext[2] = {}, _pioInputsNext[2] = {};
     uint64_t _cycles = 0, _target = 0;
     uint32_t _partialCycle = 0; // millionths
+    uint16_t _caller = 0; // where the program goes on after the ROM routine it called
     unsigned _fetches = 0;      // since the program allowed the single-step interrupt
 
     bool _keys[kKeys] = {}, _releasing[kKeys] = {};

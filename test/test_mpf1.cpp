@@ -403,7 +403,34 @@ void compareMonitors() {
     printf("Both MPF-1 monitors agreed on %d keys\n", pressed);
 }
 
+void testCodeAddress() {
+    Machine t;
+    t.store(0x1800, {0x3E, 0x05, 0x06, 0x42, 0xCD, 0x24, 0x06, 0x18, 0xFB}); // LD A,5; LD B,42H; CALL SCAN1; JR $-3
+    t.keys("a1804");
+    CHECK(t.m.codeAddress() == 0x1804 && t.m.codeByte(0x1804) == 0xCD);
+    t.keys("b"); // a breakpoint at the call
+    t.keys("a1800");
+    CHECK(t.m.codeAddress() == 0x1800);
+    t.keys("s");
+    CHECK(t.m.inMonitor() && t.m.codeAddress() == 0x1802);
+    t.keys("c"); // no breakpoint: runs on
+    t.keys("a1800g");
+    CHECK(!t.m.inMonitor());
+    for (int i = 0; i < 1000; i++) { // in the program, also while SCAN1 runs
+        t.m.run(777);
+        CHECK(t.m.codeAddress() >= 0x1804 && t.m.codeAddress() < 0x1809);
+    }
+
+    // While the program runs, memory has the breakpoint's RST 28H.
+    t.keys("n");
+    CHECK(t.m.inMonitor());
+    t.store(0x1809, {0x00});
+    t.keys("a1809ba1800g");
+    CHECK(!t.m.inMonitor() && t.m.peek(0x1809) == 0xEF && t.m.codeByte(0x1809) == 0x00);
+}
+
 void testAll() {
+    testCodeAddress();
     printf("MPF-1 with the %s monitor\n", monitorRom ? "original" : "built-in");
     testMemory();
     testPrograms();

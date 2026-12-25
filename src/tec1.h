@@ -61,6 +61,9 @@ public:
     };
     Registers registers() const { return inRom() ? _last : current(); }
     const char *status() const; // what the machine is doing
+    // Where a disassembly should look: the address on the display while the
+    // monitor has control, otherwise the program.
+    uint16_t codeAddress() const;
 
     // LoadTarget
     void reset() override;
@@ -71,7 +74,7 @@ public:
 
 private:
     // The built-in monitor's
-    enum : uint16_t { Mode = 0x808, StackLimit = 0x810, SystemStack = 0x850 };
+    enum : uint16_t { Current = 0x806, Mode = 0x808, StackLimit = 0x810, SystemStack = 0x850 };
     static const uint8_t kMonitor[kMonitorSize];
 
     Z80 _cpu{*this};
@@ -94,6 +97,7 @@ private:
 
     uint64_t _litSince = 0, _frameStart = 0;
     uint32_t _onTime[kDigits][kSegments] = {};
+    uint8_t _shape[kDigits] = {}; // what each digit showed last
 
     uint8_t read(uint16_t addr) override { return peek(addr); }
     void write(uint16_t addr, uint8_t value) override { poke(addr, value); }

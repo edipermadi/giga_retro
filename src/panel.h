@@ -4,13 +4,14 @@
 #include <lvgl.h>
 #include <stdint.h>
 
+#include "disassembler.h"
 #include "programs.h"
 #include "tape.h"
 
 namespace panel {
 
 constexpr int kMargin = 12, kInner = 480 - 2 * kMargin;
-constexpr int kKeypadTop = 318, kKeyGap = 8;
+constexpr int kKeyGap = 8;
 constexpr uint32_t kKeyFace = 0xE9E4D4, kFunctionFace = 0xC9C09C, kStopFace = 0xD9826B;
 
 // The machine's name, a remark, and the Home and Menu buttons.
@@ -45,16 +46,28 @@ struct Field {
 // Fields either have their names above, in one row, or to the left, in rows.
 enum class FieldLayout : uint8_t { Row, Table };
 
-// Registers and a status line, or the teletype after a tap.
+// The 8086's code needs a narrower font, in columns.
+enum class CodeStyle : uint8_t { Narrow, Wide };
+
+// Registers and a status line, and below them a disassembly, which takes turns
+// with the teletype if there is one.
 class InfoPanel {
 public:
     static constexpr int kMaxFields = 14, kTableColumns = 5;
 
-    // remark is for machines without a teletype, in place of the way to it.
-    void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
-                FieldLayout layout = FieldLayout::Row, const char *remark = nullptr);
+    // Where the panels end
+    static constexpr int codeBottom(FieldLayout layout) { return layout == FieldLayout::Table ? 408 : 400; }
+
+    void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont, FieldLayout layout,
+                CodeStyle style, bool teletype);
     void setField(int i, const char *text);
     void setStatus(const char *text);
+
+    static constexpr int kCodeLines = retro::CodeWindow::kLines;
+    bool codeShown() const { return !_ttyShown; }
+    void setCode(const retro::CodeWindow &code); // with the current line marked
+    // Instead, where a built-in monitor has no code to show
+    void setNoCode(uint16_t at, const char *name, const char *cpu);
 
     void ttyWrite(char c); // shows up at the next update()
     void update();
@@ -65,13 +78,16 @@ public:
 private:
     static constexpr int kRows = 5, kColumns = 27;
 
-    lv_obj_t *_registers, *_tty;
+    lv_obj_t *_code, *_tty;
+    static constexpr int kCodeColumns = 4; // the mark, address, bytes and text
+    lv_obj_t *_codeLines[kCodeLines] = {}, *_codeColumns[kCodeLines][kCodeColumns] = {};
     lv_obj_t *_values[kMaxFields], *_status, *_ttyLabel;
     char _text[kRows][kColumns + 1] = {};
     int _column = 0;
-    bool _changed = false, _switchOnOutput = true;
+    bool _changed = false, _switchOnOutput = true, _ttyShown = false;
 
     void newLine();
+    void setCodeLine(int i, const char *text, bool current);
 };
 
 struct Switch {

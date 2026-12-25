@@ -27,12 +27,26 @@ void updateDisplay() {
     }
 }
 
+uint16_t codeSegment;
+retro::CodeWindow code(retro::disassemble8086,
+                       [](uint16_t a) { return sdk->codeByte(Sdk86::Address{codeSegment, a}.physical()); }, nullptr, 0,
+                       2 * retro::kCodeBytes);
+
+void updateCode() {
+    if (!info.codeShown()) return;
+    const Sdk86::Address at = sdk->codeAddress();
+    codeSegment = at.segment;
+    code.follow(at.offset, at.offset == sdk->registerValue(Sdk86::IP));
+    info.setCode(code);
+}
+
 void updateInfo() {
     char text[8];
     for (uint8_t r = 0; r < Sdk86::kRegisters; r++) {
         snprintf(text, sizeof text, "%04X", sdk->registerValue(r));
         info.setField(r, text);
     }
+    updateCode();
     if (*sdk->message()) info.setStatus(sdk->message());
     else if (*note) info.setStatus(note);
     else if (sdk->inMonitor()) info.setStatus(sdk->prompt());
@@ -73,17 +87,18 @@ void onKey(lv_event_t *e) {
 }
 
 void createKeypad() {
-    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 108;
+    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 87;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Table) + kKeyGap;
     for (int i = 0; i < kRows * kColumns; i++) {
         const KeyCap &cap = kKeyCaps[i];
         const bool digit = cap.code < 0x10, wired = cap.code == Sdk86::Reset || cap.code == Sdk86::Intr;
         lv_obj_t *key = makeButton(screen, kMargin + i % kColumns * (w + kKeyGap),
-                                   kKeypadTop + i / kColumns * (h + kKeyGap), w, h,
+                                   top + i / kColumns * (h + kKeyGap), w, h,
                                    digit ? kKeyFace : wired ? kStopFace : kFunctionFace,
                                    strlen(cap.text) == 1 ? &lv_font_montserrat_28 : &lv_font_montserrat_14, cap.text);
         if (*cap.legend) {
             lv_obj_t *legend = makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x6A6A5E, cap.legend);
-            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -8);
+            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -6);
         }
         lv_obj_set_ext_click_area(key, kKeyGap / 2);
         lv_obj_add_event_cb(key, onKey, LV_EVENT_PRESSED, const_cast<KeyCap *>(&cap));
@@ -100,7 +115,7 @@ void sdk86_ui::create(lv_obj_t *on, Sdk86 &machine, retro::TapeLoader &loader, v
     static const Field fields[] = {{"AX", 14}, {"BX", 102}, {"CX", 190}, {"DX", 278}, {"SP", 366},
                                    {"BP", 14}, {"SI", 102}, {"DI", 190}, {"CS", 278}, {"DS", 366},
                                    {"SS", 14}, {"ES", 102}, {"IP", 190}, {"FL", 278}};
-    info.create(screen, fields, Sdk86::kRegisters, &lv_font_montserrat_14, FieldLayout::Table);
+    info.create(screen, fields, Sdk86::kRegisters, &lv_font_montserrat_14, FieldLayout::Table, CodeStyle::Wide, true);
     createKeypad();
     const Switch switches[] = {{"Extra 2K RAM", "$0800-$0FFF", &sdk->expandedRam},
                                {"5 MHz clock", "Instead of 2.5 MHz", &sdk->fastClock}};

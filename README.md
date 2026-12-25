@@ -9,7 +9,7 @@ Micro-Professor MPF-1, the TEC-1 and Acorn's System 1.
 ![The SDK-86 running its counter example](docs/sdk86.png)
 ![The MPF-1 running its counter example](docs/mpf1.png)
 ![The TEC-1 running its Invaders example](docs/tec1.png)
-![The System 1 running its counter example](docs/acorn1.png)
+![The System 1 stopped at a breakpoint](docs/acorn1.png)
 
 The KIM-1 emulator covers the MOS Technology KIM-1 (1976): a 1 MHz 6502, 1K of RAM, two 6530s, a
 six-digit LED display and the 23-key keypad.
@@ -69,7 +69,15 @@ The keys are laid out as on the KIM-1:
 For example, `AD 0200 DA A9 + 42 + 00`, then `AD 0200 GO` runs `LDA #$42; BRK`.
 
 The panel under the display shows the registers: the ones the monitor saved (and GO loads
-back) while it has control, otherwise the CPU's own. Tap it to see the teletype.
+back) while it has control, otherwise the CPU's own.
+
+The panel below that disassembles five instructions around the address on the display, or around the
+program counter while a program runs. Tap it to see the teletype, and again to go back. With
+**SST** on, each **GO** moves the mark to the next instruction. The monitor's routines and variables
+appear by name (`JSR SCANDS`) where the name fits. Bytes that are no documented instruction show as
+`.BYTE`. The built-in monitor's routines are not 6502 code, so there the panel only gives their names.
+
+![Stepping through a program in the code panel](docs/kim1_code.png)
 
 **Menu** loads the example programs and adds 4K of RAM at `$0400-$13FF`.
 
@@ -89,6 +97,10 @@ The keys are laid out as on the SDK-85. A decimal point marks the field that the
 
 For example, `SUBST MEM 2000 NEXT 3E NEXT 42 NEXT CF EXEC`, then `GO 2000 EXEC` runs
 `MVI A,42H; RST 1` and returns to the monitor.
+
+The lower panel disassembles the code, as on the KIM-1: around the address for **SUBST MEM**, **GO** or
+**SINGLE STEP**, or the program's current instruction. All its numbers are hexadecimal, also without an
+`H`. Tap it to see the teletype, and again to go back.
 
 **Menu** loads the example programs, adds 256 bytes of RAM at `$2800-$28FF`, and sets the SID
 input. The light next to the name is the SOD output.
@@ -116,6 +128,12 @@ on the left of its legend. After ER or REG it picks the register on the right.
 
 For example, `0 100 , B0 , 42 , CC .`, then `2 100 .` runs `MOV AL,42H; INT 3` and returns to the
 monitor. Programs can use the RAM from `0100`.
+
+The lower panel disassembles the code at CS:IP, or where EB and EW are. All its numbers are
+hexadecimal. `B[...]` and `W[...]` are bytes and words in memory (`BYTE PTR`, `WORD PTR`), and prefixes
+such as `ES:` and `REPE` have a line of their own. Tap the panel to see the teletype, and again to go
+back. With the original ROM it always follows CS:IP, and shows `INT 3` at a breakpoint while the program
+runs.
 
 **Menu** loads the example programs, adds 2K of RAM at `0800-0FFF`, and sets the 4.9 MHz clock.
 
@@ -145,6 +163,10 @@ monitor. Programs can use the RAM from `1800` to about `1F00`.
 The cassette holds one recording, until the power goes off. As on the original it is slow: 9 seconds
 and 16 more for each 256 bytes. The recorder starts and stops by itself.
 
+The lower panel disassembles the code, as on the KIM-1: around the address on the display, or the
+program's current instruction. All its numbers are hexadecimal, also without an `H`. Undocumented
+instructions show as `undocumented`, except those with the halves of IX and IY.
+
 **Menu** loads the example programs and adds 2K of RAM at `2000-27FF`.
 
 ### TEC-1
@@ -160,6 +182,8 @@ and 16 more for each 256 bytes. The recorder starts and stops by itself.
 
 For example, `RESET 3E + 42 + FF`, then `AD 0900 AD GO` runs `LD A,42H; RST 38H`, which returns to the
 monitor. Programs start at `0900` and can use the RAM up to `0FFF`.
+
+The lower panel disassembles the code, as on the MPF-1.
 
 **Menu** loads the example programs, adds 10K of RAM at `1000-37FF`, and halves the clock: the first
 boards had a knob for the speed, and their programs expect less than the later crystal's 1.8 MHz.
@@ -184,6 +208,10 @@ jump to `FF04`. Not all of page 0 is free: the monitor uses it up to `001F`.
 A breakpoint shows A, X, Y and P, and after another key PC and SP. The monitor keeps only one
 instruction, so take a breakpoint out before setting the next. The cassette holds one recording, until
 the power goes off.
+
+As on the KIM-1, the lower panel disassembles the code: around the address for **M**, **G** or **P**,
+the program's current instruction, or the one it stopped at. At a
+breakpoint it shows the original instruction, although the memory holds `00` there.
 
 ## Loading programs
 
@@ -285,7 +313,8 @@ put its 512 bytes in `roms/acorn1.bin` and build again.
 ## Tests
 
 `test/run.sh` runs the cores' tests and taps through the front panels on the PC, leaving
-pictures of them in `build/host/pictures`. More tests run if these are set:
+pictures of them in `build/host/pictures`. The 8086's disassembler is compared with `objdump` if there is
+one. More tests run if these are set:
 
 - `M6502_TEST`: Klaus Dormann's `6502_functional_test.bin`
 - `TST8080`: the 8080/8085 diagnostic `TST8080.COM`
@@ -300,6 +329,7 @@ pictures of them in `build/host/pictures`. More tests run if these are set:
 ## Source layout
 
 - `src/mos6502.*`, `src/riot6530.h`, `src/kim1.*`: the KIM-1, independent of Arduino
+- `src/disassembler.*`, `src/disasm*.cpp`: the disassembly in the code panels
 - `src/i8085.*`, `src/sdk85.*`: the SDK-85, likewise
 - `src/i8086.*`, `src/sdk86.*`: the SDK-86, likewise
 - `src/z80.*`, `src/mpf1*`: the MPF-1, likewise; `src/z80ctc.*`, `src/cassette.*` and `src/speaker.*`

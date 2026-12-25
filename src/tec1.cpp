@@ -1,11 +1,19 @@
 #include "tec1.h"
 
+#include <string.h>
+
 namespace retro {
 
 namespace {
 
 // How port 2 is wired to the segments a-g and the point
 constexpr uint8_t kSegmentBits[Tec1::kSegments] = {0x01, 0x08, 0x20, 0x80, 0x40, 0x02, 0x04, 0x10};
+
+constexpr uint8_t kPoint = 0x10;
+constexpr uint8_t kHexFont[16] = {0xEB, 0x28, 0xCD, 0xAD, 0x2E, 0xA7, 0xE7, 0x29,
+                                  0xEF, 0xAF, 0x6F, 0xE6, 0xC3, 0xEC, 0xC7, 0x47};
+constexpr uint8_t kOtherNine = 0x2F; // the original monitors' has no bottom
+constexpr uint32_t kShown = 100; // cycles; for less, a digit has its neighbour's segments
 
 constexpr uint32_t kMillisecond = Tec1::kClock / 1000;
 constexpr uint32_t kMinPress = 60 * kMillisecond; // a quick tap still counts
@@ -98,6 +106,9 @@ void Tec1::creditDisplay() {
     const uint32_t lit = uint32_t(_cycles - _litSince);
     _litSince = _cycles;
     if (!lit || !_segments || !(_digits & 0x3F)) return;
+    if (lit > kShown)
+        for (int d = 0; d < kDigits; d++)
+            if ((_digits & 0x3F) == 0x20 >> d) _shape[d] = _segments;
     for (int d = 0; d < kDigits; d++) {
         if (!(_digits >> (kDigits - 1 - d) & 1)) continue;
         for (int s = 0; s < kSegments; s++)
@@ -213,6 +224,20 @@ Tec1::Registers Tec1::current() const {
     g.i = _cpu.i;
     g.iff = _cpu.iff2;
     return g;
+}
+
+uint16_t Tec1::codeAddress() const {
+    if (!inMonitor()) return registers().pc;
+    if (!_rom) return uint16_t(peek(Current) | peek(Current + 1) << 8);
+    // The original monitors keep it in different places, so read the display.
+    uint16_t address = 0;
+    for (int d = 0; d < 4; d++) {
+        const uint8_t shape = _shape[d] & uint8_t(~kPoint);
+        const void *digit = memchr(kHexFont, shape == kOtherNine ? kHexFont[9] : shape, sizeof kHexFont);
+        if (!digit) return _last.pc;
+        address = uint16_t(address << 4 | (static_cast<const uint8_t *>(digit) - kHexFont));
+    }
+    return address;
 }
 
 const char *Tec1::status() const {

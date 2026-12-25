@@ -32,6 +32,26 @@ void updateDisplay() {
     lv_obj_set_style_bg_color(sodLight, lv_color_hex(shown ? 0xFF3B1C : 0x34100D), 0);
 }
 
+// The monitor's routines, by the names in the manual
+const retro::Symbol kSymbols[] = {
+    {0x01D7, "CLEAR"}, {0x026C, "HXDSP"}, {0x02B7, "OUTPT"}, {0x02E7, "RDKBD"}, {0x0363, "UPDAD"},
+    {0x036E, "UPDDT"}, {0x0384, "DSPTB"}, {0x05EB, "CROUT"}, {0x05F1, "DELAY"}, {0x06C7, "NMOUT"},
+    {0x07FA, "CO"}, {0x07FD, "CI"},
+};
+retro::CodeWindow code(retro::disassemble8085, [](uint16_t a) { return sdk->peek(a); }, kSymbols,
+                       sizeof kSymbols / sizeof *kSymbols);
+
+void updateCode(uint16_t pc) {
+    if (!info.codeShown()) return;
+    const uint16_t at = sdk->codeAddress();
+    if (!Sdk85::hasCode(at)) {
+        info.setNoCode(at, code.name(at), "8085");
+        return;
+    }
+    code.follow(at, !sdk->inMonitor() || at == pc);
+    info.setCode(code);
+}
+
 void updateInfo() {
     const Sdk85::Registers r = sdk->registers();
     char text[16];
@@ -52,6 +72,7 @@ void updateInfo() {
         if (r.flags & f.flag) text[n++] = f.name;
     text[n] = 0;
     info.setField(6, n ? text : "-");
+    updateCode(r.pc);
 
     if (*sdk->message()) info.setStatus(sdk->message());
     else if (*note) info.setStatus(note);
@@ -93,17 +114,18 @@ void onKey(lv_event_t *e) {
 }
 
 void createKeypad() {
-    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 108;
+    constexpr int w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 89;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Row) + kKeyGap;
     for (int i = 0; i < kRows * kColumns; i++) {
         const KeyCap &cap = kKeyCaps[i];
         const bool digit = cap.code < 0x10, wired = cap.code == Sdk85::Reset || cap.code == Sdk85::VectIntr;
         lv_obj_t *key = makeButton(screen, kMargin + i % kColumns * (w + kKeyGap),
-                                   kKeypadTop + i / kColumns * (h + kKeyGap), w, h,
+                                   top + i / kColumns * (h + kKeyGap), w, h,
                                    digit ? kKeyFace : wired ? kStopFace : kFunctionFace,
                                    digit ? &lv_font_montserrat_28 : &lv_font_montserrat_14, cap.text);
         if (*cap.legend) {
             lv_obj_t *legend = makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x6A6A5E, cap.legend);
-            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -8);
+            lv_obj_align(legend, LV_ALIGN_BOTTOM_MID, 0, -6);
         }
         lv_obj_set_ext_click_area(key, kKeyGap / 2);
         lv_obj_add_event_cb(key, onKey, LV_EVENT_PRESSED, const_cast<KeyCap *>(&cap));
@@ -120,7 +142,7 @@ void sdk85_ui::create(lv_obj_t *on, Sdk85 &machine, retro::TapeLoader &loader, v
     leds.create(screen, Sdk85::kDigits, true);
     static const Field fields[] = {{"PC", 14},  {"A", 78},   {"BC", 116},   {"DE", 178},
                                    {"HL", 240}, {"SP", 302}, {"FLAGS", 370}};
-    info.create(screen, fields, 7, &lv_font_montserrat_18);
+    info.create(screen, fields, 7, &lv_font_montserrat_18, FieldLayout::Row, CodeStyle::Narrow, true);
     createKeypad();
     const Switch switches[] = {{"Extra 256 bytes RAM", "$2800-$28FF", &sdk->expandedRam},
                                {"SID input", "Read by the RIM instruction", &sdk->sid}};

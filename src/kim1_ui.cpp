@@ -5,6 +5,7 @@
 
 #include <initializer_list>
 
+#include "disassembler.h"
 #include "emulator.h"
 #include "panel.h"
 #include "widgets.h"
@@ -29,6 +30,32 @@ void updateDisplay() {
         for (int s = 0; s < Kim1::kSegments; s++) leds.set(d, s, now[d][s]);
 }
 
+// The monitor's routines and variables, the display's ports, and the vectors
+const retro::Symbol kSymbols[] = {
+    {0x1C00, "SAVE"}, {0x1C22, "RESET"}, {0x1C4F, "START"}, {0x1E1E, "PRTPNT"}, {0x1E2F, "CRLF"},
+    {0x1E3B, "PRTBYT"}, {0x1E5A, "GETCH"}, {0x1E9E, "OUTSP"}, {0x1EA0, "OUTCH"}, {0x1EFE, "AK"},
+    {0x1F19, "SCAND"}, {0x1F1F, "SCANDS"}, {0x1F40, "KEYIN"}, {0x1F6A, "GETKEY"}, {0x00EF, "PCL"},
+    {0x00F0, "PCH"}, {0x00F1, "PREG"}, {0x00F2, "SPUSER"}, {0x00F3, "ACC"}, {0x00F4, "YREG"},
+    {0x00F5, "XREG"}, {0x00F9, "INH"}, {0x00FA, "POINTL"}, {0x00FB, "POINTH"}, {0x1740, "SAD"},
+    {0x1741, "PADD"}, {0x1742, "SBD"}, {0x1743, "PBDD"}, {0x17FA, "NMIV"}, {0x17FC, "RSTV"}, {0x17FE, "IRQV"},
+};
+retro::CodeWindow code(retro::disassemble6502, [](uint16_t a) { return kim->peek(a); }, kSymbols, sizeof kSymbols / sizeof *kSymbols);
+
+// Follows the monitor's address, or the program while it runs.
+void updateCode(const Kim1::Registers &r) {
+    if (!info.codeShown()) return;
+    static uint16_t at = 0;
+    if (kim->inMonitor()) at = kim->point();
+    else if ((r.pc & 0x1FFF) < 0x1800) at = r.pc; // in a ROM routine, stay with its caller
+    if (!kim->usesRom() && (at & 0x1FFF) >= 0x1800 && !kim->peek(at)) {
+        // The built-in monitor's routines are not 6502 code: only name them.
+        info.setNoCode(at, code.name(at & 0x1FFF), "6502");
+    } else {
+        code.follow(at, !kim->inMonitor() || at == r.pc);
+        info.setCode(code);
+    }
+}
+
 void updateInfo() {
     const Kim1::Registers r = kim->registers();
     char text[16];
@@ -43,6 +70,7 @@ void updateInfo() {
     for (int i = 0; i < 8; i++)
         if (i != 2 && !(r.p & 0x80 >> i)) text[i] = '.';
     info.setField(5, text);
+    updateCode(r);
 
     if (*kim->message()) info.setStatus(kim->message());
     else if (*note) info.setStatus(note);
@@ -92,14 +120,15 @@ void onKey(lv_event_t *e) {
 }
 
 void createKeypad() {
-    constexpr int w = (kInner - 3 * kKeyGap) / 4, h = 70;
+    constexpr int w = (kInner - 3 * kKeyGap) / 4, h = 57;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Row) + kKeyGap;
     for (int i = 0; i < 24; i++) {
         const KeyCap &cap = kKeyCaps[i];
         const uint32_t face = cap.code < 0x10                               ? kKeyFace
                               : cap.code == StopKey || cap.code == ResetKey ? kStopFace
                               : cap.code == SstSwitch                       ? kDim
                                                                             : kFunctionFace;
-        lv_obj_t *key = makeButton(screen, kMargin + i % 4 * (w + kKeyGap), kKeypadTop + i / 4 * (h + kKeyGap), w, h,
+        lv_obj_t *key = makeButton(screen, kMargin + i % 4 * (w + kKeyGap), top + i / 4 * (h + kKeyGap), w, h,
                                    face, cap.code == SstSwitch ? &lv_font_montserrat_18 : &lv_font_montserrat_28,
                                    cap.text);
         // Fills the gaps, so that no tap falls between two keys.
@@ -117,7 +146,7 @@ void kim1_ui::create(lv_obj_t *on, Kim1 &machine, retro::TapeLoader &loader, voi
     createHeader(screen, "KIM-1", kim->usesRom() ? "original ROM" : "built-in monitor", goHome, menu);
     leds.create(screen, Kim1::kDigits, false);
     static const Field fields[] = {{"PC", 14}, {"A", 98}, {"X", 150}, {"Y", 202}, {"SP", 254}, {"FLAGS", 314}};
-    info.create(screen, fields, 6, &lv_font_unscii_16);
+    info.create(screen, fields, 6, &lv_font_unscii_16, FieldLayout::Row, CodeStyle::Narrow, true);
     createKeypad();
     const Switch switches[] = {{"Extra 4K RAM", "$0400-$13FF", &kim->expandedRam}};
     menu.create(screen, loader, retro::kKim1Programs, "GO", switches, 1, [](const char *text) {

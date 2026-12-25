@@ -197,6 +197,13 @@ static void testPrograms(const uint8_t *rom, const char *name) {
     printf("TEC-1 with %s\n", name);
     load(0); // Counter
     CHECK(m->inMonitor());
+    for (int at : {0x0A5C, 0x0BDE, 0x0F13, 0x0846, 0x0977, 0x0D21, 0x0900}) { // with each digit
+        m->reset(); // as the loader does; the original monitors can miss a key otherwise
+        m->setStart(0, uint16_t(at));
+        run(400);
+        if (m->codeAddress() != at) printf("the code at %04X, not %04X\n", m->codeAddress(), at);
+        CHECK(m->codeAddress() == at);
+    }
     keys("g");
     run(5000);
     CHECK(!m->inMonitor());
@@ -205,6 +212,10 @@ static void testPrograms(const uint8_t *rom, const char *name) {
     const int count = atoi(shown().c_str()) - before;
     if (count < 95 || count > 107) printf("the counter ran from %d by %d\n", before, count);
     CHECK(before > 30 && before < 70 && count >= 95 && count <= 107);
+    for (int i = 0; i < 1000; i++) { // the panel stays in the program
+        m->run(777);
+        CHECK(m->codeAddress() >= 0x900 && m->codeAddress() < 0xA00);
+    }
 
     load(1); // Invaders: shoot whatever is in front, then stop
     keys("g");

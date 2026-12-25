@@ -216,10 +216,12 @@ void Mpf1::step() {
     _cpu.interrupt = _keys[Intr] || _ctc.interrupt();
     const bool counting = !(_control & 0x40);
     const uint8_t before = _cpu.refresh;
+    const uint16_t pc = _cpu.pc, sp = _cpu.sp;
     uint32_t cycles = 0;
     if (!_rom && _cpu.pc < 0x800 && !_cpu.halted && !_cpu.interruptPending()) cycles = monitorStep();
     const bool own = cycles;
     if (!own) cycles = _cpu.step();
+    if (pc >= kRomSize && _cpu.pc < kRomSize) _caller = _cpu.sp == uint16_t(sp - 2) ? word(_cpu.sp) : pc;
     // A counter interrupts at the fifth opcode fetch, to single-step programs.
     if (counting && !(_control & 0x40)) {
         const unsigned was = _fetches;
@@ -270,6 +272,18 @@ Mpf1::Registers Mpf1::registers() const {
     g.i = _cpu.i;
     g.iff = _cpu.iff2;
     return g;
+}
+
+uint16_t Mpf1::codeAddress() const {
+    if (!inMonitor()) return _cpu.pc < kRomSize ? _caller : _cpu.pc;
+    const uint8_t state = peek(State);
+    return word(state == EnterAddress || state == EnterData ? Current : UserPc);
+}
+
+uint8_t Mpf1::codeByte(uint16_t addr) const {
+    const uint8_t value = peek(addr);
+    // While the program runs, the monitor keeps RST 28H there.
+    return value == 0xEF && !inMonitor() && addr == word(BreakAddress) ? peek(BreakByte) : value;
 }
 
 const char *Mpf1::status() const {

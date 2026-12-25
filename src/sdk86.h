@@ -63,6 +63,15 @@ public:
     const char *message() const { return _message; } // why the program stopped
     const char *prompt() const;                      // what the monitor expects
 
+    // Where a disassembly should look: the address that the built-in monitor's EB
+    // or EW is at, otherwise the program.
+    struct Address {
+        uint16_t segment, offset;
+        uint32_t physical() const { return I8086::physical(segment, offset); }
+    };
+    Address codeAddress() const;
+    uint8_t codeByte(uint32_t addr) const; // the original one at the breakpoint
+
     // LoadTarget
     void reset() override;
     bool poke(uint32_t addr, uint8_t value) override;
@@ -76,10 +85,6 @@ private:
     enum State : uint8_t {
         Command, FirstAddress, MemoryData, SelectRegister, RegisterData, StartAddress, Breakpoint,
         InputPort, InputData, OutputPort, OutputData, MoveStart, MoveEnd, MoveTo,
-    };
-    struct Address {
-        uint16_t segment, offset;
-        uint32_t physical() const { return I8086::physical(segment, offset); }
     };
     // Reads values such as "DS", "1F0" or "SP-2+8".
     struct Expression {

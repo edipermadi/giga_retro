@@ -61,7 +61,7 @@ static void tap(int x, int y, int hold = 80) {
 }
 
 // Taps a key by its place on the keypad.
-static void key(int row, int column) { tap(68 + column * 116, 353 + row * 78); }
+static void key(int row, int column) { tap(68 + column * 116, 436 + row * 65); }
 
 static void keys(const char *names) {
     static const char *const rows[] = {"GTRS", "@#P+", "CDEF", "89AB", "4567", "0123"}; // @ = AD, # = DA
@@ -72,10 +72,10 @@ static void keys(const char *names) {
 
 // The same for the SDK-85: M = SUBST MEM, R = EXAM REG, S = SINGLE STEP,
 // X = RESET, V = VECT INTR.
-static void keypad(const char *const *rows, const char *names) {
+static void keypad(const char *const *rows, const char *names, int top, int step) {
     for (; *names; names++)
         for (int r = 0; r < 4; r++)
-            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 372 + r * 116);
+            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, top + r * step);
 }
 
 static void save(const char *dir, const char *name) {
@@ -95,13 +95,13 @@ static void save(const char *dir, const char *name) {
 
 static void sdkKeys(const char *names) {
     static const char *const rows[] = {"XVCDEF", "SG89AB", "MR4567", ",.0123"};
-    keypad(rows, names);
+    keypad(rows, names, 452, 97);
 }
 
 // The SDK-86: X = RESET, I = INTR, R = REG.
 static void sdk86Keys(const char *names) {
     static const char *const rows[] = {"XICDEF", "+-89AB", ":R4567", ",.0123"};
-    keypad(rows, names);
+    keypad(rows, names, 459, 95);
 }
 
 static void testSdk85(const char *dir) {
@@ -124,7 +124,9 @@ static void testSdk85(const char *dir) {
     CHECK(m.sid && !m.expandedRam);
     tap(240, 180);
     CHECK(m.peek(0x2000) == 0x31);
-    sdkKeys("G.");
+    sdkKeys("S,,");
+    save(dir, "sdk85_step");
+    sdkKeys(".G2000.");
     run(2000);
     CHECK(!m.inMonitor());
     save(dir, "sdk85_counter");
@@ -171,7 +173,9 @@ static void testSdk86(const char *dir) {
     tap(382, 519);
     tap(240, 246);
     CHECK(m.peek(0x100) == 0xBA && !m.fastClock);
-    sdk86Keys("2.");
+    sdk86Keys("3,,,.");
+    save(dir, "sdk86_step");
+    sdk86Keys("2100.");
     run(2000);
     CHECK(!m.inMonitor());
     save(dir, "sdk86_counter");
@@ -190,6 +194,8 @@ static void testSdk86(const char *dir) {
     run(100);
     CHECK(sent == "HI\r\n");
     save(dir, "sdk86_teletype");
+    tap(240, 350);
+    save(dir, "sdk86_code");
 }
 
 // The MPF-1, with small letters for the commands: z = RS, n = MONI, a = ADDR,
@@ -199,7 +205,7 @@ static void mpf1Keys(const char *names) {
     for (; *names; names++)
         for (int r = 0; r < 6; r++)
             if (const char *at = strchr(rows[r], *names)) {
-                tap(46 + int(at - rows[r]) * 77, 353 + r * 78);
+                tap(46 + int(at - rows[r]) * 77, 443 + r * 63);
                 run(60);
             }
 }
@@ -227,6 +233,8 @@ static void testMpf1(const char *dir) {
     CHECK(m.expandedRam);
     tap(240, 244);
     CHECK(m.peek(0x1800) == 0x21);
+    mpf1Keys("pss");
+    save(dir, "mpf1_step");
     mpf1Keys("pg");
     run(2000);
     CHECK(!m.inMonitor());
@@ -250,9 +258,9 @@ static void tec1Keys(const char *names) {
     static const char *const rows[] = {"CDEF", "89AB", "4567", "0123"}, *const others[] = {"rs", "ag", "-+"};
     for (; *names; names++) {
         for (int r = 0; r < 4; r++)
-            if (const char *at = strchr(rows[r], *names)) tap(200 + int(at - rows[r]) * 77, 372 + r * 116);
+            if (const char *at = strchr(rows[r], *names)) tap(200 + int(at - rows[r]) * 77, 459 + r * 95);
         for (int r = 0; r < 3; r++)
-            if (const char *at = strchr(others[r], *names)) tap(46 + int(at - others[r]) * 77, 391 + r * 154);
+            if (const char *at = strchr(others[r], *names)) tap(46 + int(at - others[r]) * 77, 475 + r * 126);
     }
 }
 
@@ -298,15 +306,17 @@ static void testTec1(const char *dir) {
     for (const char *p = retro::kTec1Programs.items[2].tape; *p; p++) tec1.receive(*p);
     run(50);
     CHECK(sent.find("bytes at $0900, press GO") != std::string::npos);
+    tap(240, 350); // no teletype to show
+    save(dir, "tec1_code");
 }
 
 // The System 1: u and d are the arrows, x is RST.
 static void acorn1Keys(const char *names) {
     static const char *const rows[] = {"CDEFMG", "89ABPS", "4567LR", "0123ud"};
     for (; *names; names++) {
-        if (*names == 'x') tap(240, 746);
+        if (*names == 'x') tap(240, 763);
         for (int r = 0; r < 4; r++)
-            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 364 + r * 100);
+            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 445 + r * 82);
     }
 }
 
@@ -342,9 +352,16 @@ static void testAcorn1(const char *dir) {
     for (const char *p = retro::kAcorn1Programs.items[1].tape; *p; p++) acorn1.receive(*p);
     run(50);
     CHECK(sent.find("bytes at $0200, press G twice") != std::string::npos);
+    save(dir, "acorn1_loaded");
     acorn1Keys("GG");
     run(2200);
     save(dir, "acorn1_ducks");
+
+    acorn1Keys("xP020EPG0200G"); // a breakpoint
+    CHECK(m.inMonitor() && m.codeAddress() == 0x020E);
+    save(dir, "acorn1_break");
+    tap(240, 340); // no teletype to show
+    save(dir, "acorn1_tapped");
 }
 
 int main(int argc, char **argv) {
@@ -388,8 +405,8 @@ int main(int argc, char **argv) {
 
     // The gap between two keys belongs to one of them.
     keys("@0000");
-    tap(122, 353 + 5 * 78);
-    tap(125, 353 + 5 * 78);
+    tap(122, 436 + 5 * 65);
+    tap(125, 436 + 5 * 65);
     CHECK((kim.point() & 0xFF) == 0x01);
 
     keys("S"); // single step, on and off
@@ -414,6 +431,23 @@ int main(int argc, char **argv) {
     run(1000);
     printf("counter: %lu pixels redrawn per second\n", flushedPixels);
     save(dir, "counter");
+
+    // The disassembly follows the program; a tap switches it to the teletype.
+    save(dir, "code_running");
+    keys("T@0200");
+    save(dir, "code");
+    keys("SGGG"); // step through it
+    CHECK(kim.inMonitor() && kim.point() == 0x0205);
+    save(dir, "code_step");
+    keys("S@1F1F");
+    save(dir, "code_rom");
+    tap(240, 235); // the registers stay
+    save(dir, "code_registers");
+    tap(240, 340);
+    save(dir, "code_teletype");
+    tap(240, 340);
+    keys("@0200G");
+    CHECK(!kim.inMonitor());
 
     // Going home pauses the program, and opening the KIM-1 again resumes it.
     tap(316, 24);
@@ -444,6 +478,14 @@ int main(int argc, char **argv) {
     save(dir, "teletype");
     keys("R");
     CHECK(kim.inMonitor());
+
+    // What the program prints covers the code only until it stops.
+    keys("@0200G");
+    kim1.receive('A');
+    run(100);
+    save(dir, "code_covered");
+    keys("T");
+    save(dir, "code_back");
 
     tap(316, 24);
     testSdk85(dir);

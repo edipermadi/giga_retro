@@ -29,6 +29,8 @@ void updateDisplay() {
         for (int s = 0; s < Tec1::kSegments; s++) leds.set(d, s, now[d][s]);
 }
 
+retro::CodeWindow code(retro::disassembleZ80, [](uint16_t a) { return tec->peek(a); }, nullptr, 0);
+
 void updateInfo() {
     const Tec1::Registers r = tec->registers();
     const uint16_t values[] = {r.main[0], r.main[1], r.main[2], r.main[3], r.ix, r.shadow[0], r.shadow[1],
@@ -43,6 +45,9 @@ void updateInfo() {
     info.setField(i++, text);
     info.setField(i, r.iff ? "on" : "off");
     info.setStatus(*note ? note : tec->status());
+    const uint16_t at = tec->codeAddress();
+    code.follow(at, !tec->inMonitor() || at == r.pc);
+    info.setCode(code);
 }
 
 // --- Keypad ----------------------------------------------------------------
@@ -65,7 +70,7 @@ lv_obj_t *createKey(int x, int y, int w, int h, uint8_t code, const char *text, 
     lv_obj_t *key = makeButton(screen, x, y, w, h, face,
                                strlen(text) == 1 ? &lv_font_montserrat_28 : &lv_font_montserrat_14, text);
     if (*legend && !tec->usesRom())
-        lv_obj_align(makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x6A6A5E, legend), LV_ALIGN_BOTTOM_MID, 0, -16);
+        lv_obj_align(makeLabel(key, 0, 0, &lv_font_montserrat_14, 0x6A6A5E, legend), LV_ALIGN_BOTTOM_MID, 0, -10);
     lv_obj_set_ext_click_area(key, kKeyGap / 2);
     for (lv_event_code_t event : {LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST})
         lv_obj_add_event_cb(key, onKey, event, reinterpret_cast<void *>(uintptr_t(code)));
@@ -74,13 +79,14 @@ lv_obj_t *createKey(int x, int y, int w, int h, uint8_t code, const char *text, 
 
 // The digits as on the original, and the other keys to the left of them
 void createKeypad() {
-    constexpr int kColumns = 6, w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 108;
+    constexpr int kColumns = 6, w = (kInner - (kColumns - 1) * kKeyGap) / kColumns, h = 87;
+    constexpr int top = InfoPanel::codeBottom(FieldLayout::Table) + kKeyGap;
     constexpr int tall = (4 * h + kKeyGap) / 3; // three rows beside the digits' four
     static const char *const digits[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"};
     for (uint8_t d = 0; d < 16; d++)
-        createKey(kMargin + (2 + d % 4) * (w + kKeyGap), kKeypadTop + (3 - d / 4) * (h + kKeyGap), w, h, d, digits[d]);
+        createKey(kMargin + (2 + d % 4) * (w + kKeyGap), top + (3 - d / 4) * (h + kKeyGap), w, h, d, digits[d]);
     const auto place = [&](int row, int column, uint8_t code, const char *text, const char *legend = "") {
-        return createKey(kMargin + column * (w + kKeyGap), kKeypadTop + row * (tall + kKeyGap), w, tall, code, text, legend);
+        return createKey(kMargin + column * (w + kKeyGap), top + row * (tall + kKeyGap), w, tall, code, text, legend);
     };
     place(0, 0, Tec1::Reset, "RESET");
     shiftKey = place(0, 1, Tec1::Shift, "SHIFT");
@@ -107,7 +113,7 @@ void tec1_ui::create(lv_obj_t *on, Tec1 &machine, retro::TapeLoader &loader, voi
     static const Field fields[] = {{"AF", 14}, {"BC", 102}, {"DE", 190}, {"HL", 278}, {"IX", 366},
                                    {"AF'", 14}, {"BC'", 102}, {"DE'", 190}, {"HL'", 278}, {"IY", 366},
                                    {"PC", 14}, {"SP", 102}, {"I", 190}, {"INT", 278}};
-    info.create(screen, fields, 14, &lv_font_montserrat_14, FieldLayout::Table, "Sound: the 3.5 mm audio jack");
+    info.create(screen, fields, 14, &lv_font_montserrat_14, FieldLayout::Table, CodeStyle::Narrow, false);
     createKeypad();
     const Switch switches[] = {{"Extra 10K RAM", "$1000-$37FF", &tec->expandedRam},
                                {"Slow clock", "0.9 MHz, not 1.8", &tec->slowClock}};

@@ -66,6 +66,11 @@ public:
     const char *message() const { return _message; } // why the program stopped
     const char *prompt() const;                      // what the monitor expects
 
+    // Where a disassembly should look: the address that SUBST MEM, GO or SINGLE
+    // STEP is working on, otherwise the program, also while it calls the ROM.
+    uint16_t codeAddress() const;
+    static bool hasCode(uint16_t addr); // or it is a built-in routine
+
     // LoadTarget
     void reset() override;
     bool poke(uint32_t addr, uint8_t value) override;
@@ -83,6 +88,7 @@ private:
     uint8_t _rom[0x800] = {}, _ram[2][0x100] = {}, _romPorts[4] = {};
     uint64_t _cycles = 0, _target = 0;
     uint32_t _partialCycle = 0; // thousandths
+    uint16_t _caller = 0;       // where the program goes on after the ROM routine it called
     char _message[56] = "";
 
     bool _inMonitor = false, _stepping = false, _typed = false;
@@ -95,6 +101,7 @@ private:
     uint8_t input(uint8_t port) override;
     void output(uint8_t port, uint8_t value) override;
     void tick(uint32_t cycles);
+    void stepCpu();
 
     // Built-in monitor
     uint16_t saved(uint8_t at) const { return _ram[0][at] | _ram[0][at + 1] << 8; }

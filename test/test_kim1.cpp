@@ -4,11 +4,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 #include <vector>
 
 #include "check.h"
+#include "../src/disassembler.h"
 #include "../src/kim1.h"
 #include "../src/programs.h"
 #include "../src/tape.h"
@@ -169,6 +171,64 @@ static void singleStep() {
     k.press(Kim1::Go);          // the ROM runs at full speed
     CHECK(k.point() == 0x0205);
     CHECK(k.registers().x == 2);
+}
+
+static std::string disassembled(std::initializer_list<uint8_t> code, int length) {
+    static const retro::Symbol symbols[] = {{0x00FA, "POINTL"}, {0x1F1F, "SCANDS"}};
+    uint8_t bytes[4] = {};
+    std::copy(code.begin(), code.end(), bytes);
+    char text[retro::kCodeText];
+    CHECK(retro::disassemble6502(0x0200, bytes, symbols, 2, text) == length);
+    return text;
+}
+
+static void disassembler() {
+    CHECK(disassembled({0xEA}, 1) == "NOP");
+    CHECK(disassembled({0x0A}, 1) == "ASL A");
+    CHECK(disassembled({0xA9, 0x42}, 2) == "LDA #$42");
+    CHECK(disassembled({0xA5, 0x10}, 2) == "LDA $10");
+    CHECK(disassembled({0xB5, 0x10}, 2) == "LDA $10,X");
+    CHECK(disassembled({0xB6, 0x10}, 2) == "LDX $10,Y");
+    CHECK(disassembled({0xA1, 0x10}, 2) == "LDA ($10,X)");
+    CHECK(disassembled({0xB1, 0x10}, 2) == "LDA ($10),Y");
+    CHECK(disassembled({0xAD, 0x34, 0x12}, 3) == "LDA $1234");
+    CHECK(disassembled({0xBD, 0x34, 0x12}, 3) == "LDA $1234,X");
+    CHECK(disassembled({0xB9, 0x34, 0x12}, 3) == "LDA $1234,Y");
+    CHECK(disassembled({0x6C, 0x34, 0x12}, 3) == "JMP ($1234)");
+    CHECK(disassembled({0xD0, 0xFE}, 2) == "BNE $0200");
+    CHECK(disassembled({0xD0, 0x7F}, 2) == "BNE $0281");
+    CHECK(disassembled({0x02}, 1) == ".BYTE $02");
+    CHECK(disassembled({0x20, 0x1F, 0x1F}, 3) == "JSR SCANDS");
+    CHECK(disassembled({0x85, 0xFA}, 2) == "STA POINTL");
+    CHECK(disassembled({0xB1, 0xFA}, 2) == "LDA ($FA),Y"); // the name doesn't fit
+}
+
+static uint8_t windowMemory[0x10000];
+static void codeWindow() {
+    static const uint8_t code[] = {0xA9, 0x42, 0x20, 0x1F, 0x1F, 0xE8, 0xD0, 0xFA, 0x4C, 0x00, 0x02};
+    memcpy(&windowMemory[0x0200], code, sizeof code);
+    retro::CodeWindow w(retro::disassemble6502, [](uint16_t a) { return windowMemory[a]; }, nullptr, 0);
+    w.follow(0x0200, true);
+    CHECK(w.current() == 0 && !strcmp(w.line(0), "0200 A9 42    LDA #$42"));
+    CHECK(!strcmp(w.line(1), "0202 20 1F 1F JSR $1F1F") && !strcmp(w.line(3), "0206 D0 FA    BNE $0202"));
+    w.follow(0x0206, true); // still in the window
+    CHECK(w.current() == 3 && !strncmp(w.line(0), "0200", 4));
+    w.follow(0x0208, true); // scrolls by one, to show what comes next
+    CHECK(w.current() == 3 && !strncmp(w.line(0), "0202", 4));
+    w.follow(0x0207, false); // an operand
+    CHECK(w.current() == 2);
+    w.follow(0x0203, true); // code that overlaps other code
+    CHECK(w.current() == 0 && !strncmp(w.line(0), "0203", 4));
+    // Wherever it goes, it finds the address and shows an instruction after it.
+    for (int i = 0; i < 0x10000; i++) windowMemory[i] = uint8_t(rand());
+    for (int i = 0; i < 100000; i++) {
+        const bool exact = rand() & 1;
+        const uint16_t at = uint16_t(i % 3 ? i : rand());
+        w.follow(at, exact);
+        CHECK(w.current() >= 0 && w.current() < retro::CodeWindow::kLines - 1);
+        const int start = int(strtol(w.line(w.current()), nullptr, 16));
+        CHECK(exact ? start == at : uint16_t(at - start) < 3);
+    }
 }
 
 static void jam() {
@@ -349,6 +409,8 @@ int main() {
     goRunsUntilBrk();
     stopAndReset();
     singleStep();
+    disassembler();
+    codeWindow();
     jam();
     unknownRomRoutine();
     portDrivenDisplay();

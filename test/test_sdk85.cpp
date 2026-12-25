@@ -205,6 +205,26 @@ static void singleStep() {
     CHECK(m.registers().pc == 0x2007 && shown(m) == "-   |  ");
 }
 
+static void codeAddress() {
+    Sdk85 m;
+    load(m, 0x2000, {0x3E, 0x05, 0xCD, 0xF1, 0x05, 0xC3, 0x02, 0x20}); // MVI A,5; CALL DELAY; JMP 2002
+    CHECK(m.codeAddress() == 0x2000);
+    keys(m, "M2001");
+    CHECK(m.codeAddress() == 0x2001);
+    keys(m, ",");
+    CHECK(m.codeAddress() == 0x2001);
+    keys(m, ",");
+    CHECK(m.codeAddress() == 0x2002);
+    keys(m, ".S2000,");
+    CHECK(m.codeAddress() == 0x2002);
+    keys(m, ".G.");
+    for (int i = 0; i < 1000; i++) { // in the program, also during DELAY
+        m.run(777);
+        CHECK(!m.inMonitor() && m.codeAddress() >= 0x2002 && m.codeAddress() < 0x2008);
+    }
+    CHECK(!Sdk85::hasCode(0x05F1) && Sdk85::hasCode(0x0384) && Sdk85::hasCode(0x2000));
+}
+
 static void resetKeepsRam() {
     Sdk85 m;
     load(m, 0x2000, {0xC3, 0x00, 0x20});
@@ -364,6 +384,7 @@ int main() {
     examineOrder();
     errors();
     singleStep();
+    codeAddress();
     resetKeepsRam();
     intelReadKeyboard();
     intelKeyEcho();

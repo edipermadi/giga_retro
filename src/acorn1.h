@@ -44,6 +44,10 @@ public:
         uint8_t a, x, y, sp, p;
     };
     Registers registers() const { return inRom() ? _last : current(); }
+    // Where a disassembly should look: the address that M, G or P is working on,
+    // otherwise the program.
+    uint16_t codeAddress() const;
+    uint8_t codeByte(uint16_t addr) const; // the original one at the breakpoint where it stopped
     const char *status() const; // what the machine is doing
 
     // LoadTarget
@@ -52,9 +56,10 @@ public:
     void setStart(uint16_t, uint16_t offset) override;
 
     uint8_t peek(uint16_t addr) const;
+    uint16_t peekWord(uint16_t addr) const { return uint16_t(peek(addr) | peek(uint16_t(addr + 1)) << 8); }
 
     // The monitor's variables
-    enum : uint8_t { ModifyAddress = 0, GoAddress = 2, Digits = 0x10, Correction = 0x1B, NmiVector = 0x1C, IrqVector = 0x1E };
+    enum : uint8_t { ModifyAddress = 0, GoAddress = 2, PointAddress = 4, Digits = 0x10, Saved = 0x18, Correction = 0x1B, NmiVector = 0x1C, IrqVector = 0x1E };
 
 private:
     static const uint8_t kMonitor[kMonitorSize];

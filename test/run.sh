@@ -27,6 +27,16 @@ mkdir -p build/host/pictures
 
 # All at once; each prints its own result.
 pids=
+(build/host/test_disasmz80 build/host/z80.txt && python3 -B test/reassemble.py build/host/z80.txt programs) &
+pids="$pids $!"
+(cd build/host && ./test_disasm8085 8085.txt 8085z80.txt && python3 -B ../../test/compare8085.py 8085.txt 8085z80.txt) &
+pids="$pids $!"
+if command -v objdump >/dev/null; then
+    (build/host/test_disasm8086 build/host/8086.txt && python3 -B test/compare8086.py build/host/8086.txt) &
+else
+    build/host/test_disasm8086 &
+fi
+pids="$pids $!"
 for t in test_kim1 test_sdk85 test_sdk86 test_mpf1 test_tec1 test_acorn1 "test_ui build/host/pictures"; do
     build/host/$t &
     pids="$pids $!"

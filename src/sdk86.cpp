@@ -582,6 +582,16 @@ bool Sdk86::move() {
     }
 }
 
+Sdk86::Address Sdk86::codeAddress() const {
+    if (_inMonitor && _state == MemoryData) return _address;
+    return {registerValue(CS), registerValue(IP)};
+}
+
+uint8_t Sdk86::codeByte(uint32_t addr) const {
+    addr &= 0xFFFFF;
+    return _breakpointSet && addr == _breakpoint.physical() ? _replaced : peek(addr);
+}
+
 const char *Sdk86::prompt() const {
     if (_rom) return "Monitor";
     static const char *const commands[] = {

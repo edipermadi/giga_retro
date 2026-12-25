@@ -141,6 +141,23 @@ static void goAndBreakpoint(const uint8_t *r) {
     CHECK(shown(m) == "-   |    " && m.registerValue(Sdk86::AX) == 0x1235 && m.registerValue(Sdk86::IP) == 0x105);
 }
 
+static void codeAddress(const uint8_t *r) {
+    Sdk86 m(r);
+    load(m, 0x100, {0x40, 0xEB, 0xFD, 0x90}); // INC AX; JMP 0100; NOP
+    keys(m, "3100,");
+    CHECK(m.codeAddress().physical() == 0x101);
+    keys(m, ".");
+    if (!r) { // where EB and the breakpoint are is only known for the built-in monitor
+        keys(m, "010:2,");
+        CHECK(m.codeAddress().segment == 0x10 && m.codeAddress().offset == 2);
+        keys(m, ",");
+        CHECK(m.codeAddress().physical() == 0x103);
+        keys(m, ".2100,103."); // the breakpoint is never reached
+        CHECK(!m.inMonitor() && m.peek(0x103) == 0xCC && m.codeByte(0x103) == 0x90);
+        CHECK(m.codeAddress().physical() >= 0x100 && m.codeAddress().physical() < 0x103);
+    }
+}
+
 static void singleStep(const uint8_t *r) {
     Sdk86 m(r);
     load(m, 0x100, {0x40, 0xEB, 0xFD}); // INC AX; JMP 0100
@@ -393,6 +410,7 @@ int main() {
         examineRegisters(r);
         goAndBreakpoint(r);
         singleStep(r);
+        codeAddress(r);
         interrupted(r);
         portsAndMove(r);
         intelDice(r);
