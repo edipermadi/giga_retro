@@ -130,14 +130,14 @@ void LedDisplay::drawMasks(float scale) {
     }
 }
 
-void LedDisplay::create(lv_obj_t *screen, int digits, bool points) {
+void LedDisplay::create(lv_obj_t *screen, int digits, bool points, bool grouped) {
     LV_ASSERT(digits <= kMaxDigits);
     const float scale = digits > 6 ? kEightScale : 1;
     drawMasks(scale);
     lv_obj_t *lens = makeBox(screen, kMargin, 50, kInner, 134, kLens, 10);
     lv_obj_set_style_border_width(lens, 2, 0);
     lv_obj_set_style_border_color(lens, lv_color_hex(0x000000), 0);
-    const int pitch = int(kDigitPitch * scale), gap = int(kGroupGap * scale);
+    const int pitch = int(kDigitPitch * scale), gap = grouped ? int(kGroupGap * scale) : 0;
     const int width = (digits - 1) * pitch + gap + int((kDigitW + kDigitH * kSlant) * scale);
     const int top = 20 + int(kDigitH * (1 - scale) / 2);
     for (int d = 0; d < digits; d++) {

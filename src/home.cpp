@@ -6,7 +6,7 @@ using namespace widgets;
 
 namespace {
 
-constexpr int kMargin = 12, kCardHeight = 104, kCardGap = 12, kTop = 124;
+constexpr int kMargin = 12, kCardHeight = 104, kCardGap = 10, kTop = 124;
 
 struct Entry {
     Emulator *emulator;

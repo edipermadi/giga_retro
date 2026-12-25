@@ -17,12 +17,12 @@ constexpr uint32_t kKeyFace = 0xE9E4D4, kFunctionFace = 0xC9C09C, kStopFace = 0x
 class Menu;
 void createHeader(lv_obj_t *screen, const char *name, const char *remark, void (*goHome)(), Menu &menu);
 
-// Six or eight seven-segment digits, the first four in a group.
+// Six or eight seven-segment digits, with a space after the first four.
 class LedDisplay {
 public:
     static constexpr int kMaxDigits = 8, kSegments = 8; // a-g and the point
 
-    void create(lv_obj_t *screen, int digits, bool points);
+    void create(lv_obj_t *screen, int digits, bool points, bool grouped = true);
     // Brightness from 0 to 1. Small changes are ignored, because a program's
     // scan and the screen updates aren't in step.
     void set(int digit, int segment, float level);

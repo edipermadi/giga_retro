@@ -10,6 +10,8 @@
 #                roms/mpf1.bin if it exists), with MPF1_SEED
 #   TEC1_ROM     dumps of TEC-1 monitors, separated by spaces, to try the example
 #                programs with (default: roms/tec1.bin if it exists)
+#   ACORN1_ROM   a dump of the System 1's monitor, to compare the built-in one with
+#                (default: roms/acorn1.bin if it exists), with ACORN1_SEED
 #   ZEXALL       the Z80 exerciser ZEXALL.COM or ZEXDOC.COM, to run that too;
 #                about a minute on eight cores
 # Pictures of the screens end up in build/host/pictures.
@@ -21,10 +23,11 @@ mkdir -p build/host/pictures
 [ -n "${SDK86_ROM:-}" ] || [ ! -f roms/sdk86.bin ] || export SDK86_ROM=roms/sdk86.bin
 [ -n "${MPF1_ROM:-}" ] || [ ! -f roms/mpf1.bin ] || export MPF1_ROM=roms/mpf1.bin
 [ -n "${TEC1_ROM:-}" ] || [ ! -f roms/tec1.bin ] || export TEC1_ROM=roms/tec1.bin
+[ -n "${ACORN1_ROM:-}" ] || [ ! -f roms/acorn1.bin ] || export ACORN1_ROM=roms/acorn1.bin
 
 # All at once; each prints its own result.
 pids=
-for t in test_kim1 test_sdk85 test_sdk86 test_mpf1 test_tec1 "test_ui build/host/pictures"; do
+for t in test_kim1 test_sdk85 test_sdk86 test_mpf1 test_tec1 test_acorn1 "test_ui build/host/pictures"; do
     build/host/$t &
     pids="$pids $!"
 done

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "check.h"
+#include "../src/acorn1_emulator.h"
 #include "../src/home.h"
 #include "../src/kim1_emulator.h"
 #include "../src/mpf1_emulator.h"
@@ -28,7 +29,8 @@ static Sdk85Emulator sdk85;
 static Sdk86Emulator sdk86(nullptr);
 static Mpf1Emulator mpf1(nullptr);
 static Tec1Emulator tec1(nullptr);
-static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1};
+static Acorn1Emulator acorn1(nullptr);
+static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1, &acorn1};
 static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -298,6 +300,53 @@ static void testTec1(const char *dir) {
     CHECK(sent.find("bytes at $0900, press GO") != std::string::npos);
 }
 
+// The System 1: u and d are the arrows, x is RST.
+static void acorn1Keys(const char *names) {
+    static const char *const rows[] = {"CDEFMG", "89ABPS", "4567LR", "0123ud"};
+    for (; *names; names++) {
+        if (*names == 'x') tap(240, 746);
+        for (int r = 0; r < 4; r++)
+            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 364 + r * 100);
+    }
+}
+
+static void testAcorn1(const char *dir) {
+    retro::Acorn1 &m = acorn1.machine;
+    save(dir, "home_all");
+    tap(240, 746);
+    CHECK(home::current() == &acorn1);
+    run(300);
+    save(dir, "acorn1");
+    acorn1Keys("xM0200M01u23u45u67u89uABuCDuEF");
+    static const uint8_t typed[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    for (int i = 0; i < 8; i++) CHECK(m.peek(uint16_t(0x200 + i)) == typed[i]);
+    acorn1Keys("d");
+    save(dir, "acorn1_modify");
+    CHECK(m.peek(0) == 0x06 && m.peek(1) == 0x02);
+
+    tap(420, 24); // the menu: Counter
+    save(dir, "acorn1_menu");
+    tap(240, 316);
+    CHECK(m.peek(0x200) == 0xA2 && m.inMonitor());
+    acorn1Keys("GG");
+    run(3000);
+    CHECK(!m.inMonitor());
+    flushedPixels = 0;
+    run(1000);
+    printf("System 1 counter: %lu pixels redrawn per second\n", flushedPixels);
+    save(dir, "acorn1_counter");
+    acorn1Keys("x");
+    CHECK(m.inMonitor());
+
+    sent.clear();
+    for (const char *p = retro::kAcorn1Programs.items[1].tape; *p; p++) acorn1.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $0200, press G twice") != std::string::npos);
+    acorn1Keys("GG");
+    run(2200);
+    save(dir, "acorn1_ducks");
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
@@ -313,10 +362,10 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    home::create(emulators, 5);
+    home::create(emulators, 6);
     save(dir, "home");
     CHECK(!home::current());
-    tap(240, 750); // nothing there
+    tap(240, 60); // nothing there
     CHECK(!home::current());
     tap(240, 170);
     CHECK(home::current() == &kim1);
@@ -404,6 +453,8 @@ int main(int argc, char **argv) {
     testMpf1(dir);
     tap(316, 24);
     testTec1(dir);
+    tap(316, 24);
+    testAcorn1(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;
