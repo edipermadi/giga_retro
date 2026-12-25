@@ -131,7 +131,7 @@ class Assembler:
         memory = {}
         self.at = 0
         for number, line in enumerate(lines, 1):
-            line = re.sub(r";(?=(?:[^']*'[^']*')*[^']*$).*", "", line).rstrip()
+            line = re.sub(r"('.')|;.*", lambda m: m[1] or "", line).rstrip()
             m = re.match(r"(?:(\w+):?)?(?:\s+(\S+)\s*(.*))?$", line)
             label, op, rest = m.groups()
             op = (op or "").upper()

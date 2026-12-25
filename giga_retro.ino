@@ -11,6 +11,7 @@
 #include "src/mpf1_emulator.h"
 #include "src/sdk85_emulator.h"
 #include "src/sdk86_emulator.h"
+#include "src/tec1_emulator.h"
 
 namespace {
 
@@ -21,8 +22,9 @@ Kim1Emulator kim1(kKim1Rom);
 Sdk85Emulator sdk85;
 Sdk86Emulator sdk86(kSdk86Rom);
 Mpf1Emulator mpf1(kMpf1Rom);
+Tec1Emulator tec1(kTec1Rom);
 // In the order the homepage shows them
-Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1};
+Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1};
 
 Arduino_H7_Video display(kScreenWidth, kScreenHeight, GigaDisplayShield);
 Arduino_GigaDisplayTouch touch;

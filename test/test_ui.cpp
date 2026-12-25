@@ -13,6 +13,7 @@
 #include "../src/programs.h"
 #include "../src/sdk85_emulator.h"
 #include "../src/sdk86_emulator.h"
+#include "../src/tec1_emulator.h"
 
 static uint32_t clockMs = 0;
 static lv_point_t finger;
@@ -26,7 +27,8 @@ static retro::Kim1 &kim = kim1.machine;
 static Sdk85Emulator sdk85;
 static Sdk86Emulator sdk86(nullptr);
 static Mpf1Emulator mpf1(nullptr);
-static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1};
+static Tec1Emulator tec1(nullptr);
+static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1, &tec1};
 static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -240,6 +242,62 @@ static void testMpf1(const char *dir) {
     CHECK(sent.find("bytes at $1800, press PC and GO") != std::string::npos);
 }
 
+// The TEC-1, with small letters for the other keys: r = RESET, s = SHIFT,
+// a = AD, g = GO.
+static void tec1Keys(const char *names) {
+    static const char *const rows[] = {"CDEF", "89AB", "4567", "0123"}, *const others[] = {"rs", "ag", "-+"};
+    for (; *names; names++) {
+        for (int r = 0; r < 4; r++)
+            if (const char *at = strchr(rows[r], *names)) tap(200 + int(at - rows[r]) * 77, 372 + r * 116);
+        for (int r = 0; r < 3; r++)
+            if (const char *at = strchr(others[r], *names)) tap(46 + int(at - others[r]) * 77, 391 + r * 154);
+    }
+}
+
+static void testTec1(const char *dir) {
+    retro::Tec1 &m = tec1.machine;
+    tap(240, 638);
+    CHECK(home::current() == &tec1);
+    run(300);
+    save(dir, "tec1");
+    tec1Keys("01+23+45+67+89+AB+CD+EF");
+    static const uint8_t typed[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    for (int i = 0; i < 8; i++) CHECK(m.peek(uint16_t(0x900 + i)) == typed[i]);
+    tec1Keys("a0902as");
+    CHECK(m.shifted());
+    save(dir, "tec1_shift");
+    tec1Keys("-");
+    CHECK(!m.shifted() && m.peek(0x902) == 0x67 && m.peek(0x901) == 0x23);
+    tec1Keys("a09");
+    save(dir, "tec1_address");
+
+    tap(420, 24); // the menu: the switches, then Invaders
+    save(dir, "tec1_menu");
+    tap(382, 487);
+    CHECK(m.expandedRam && !m.slowClock);
+    tap(382, 559);
+    CHECK(m.slowClock);
+    tap(382, 559);
+    tap(240, 276);
+    CHECK(m.peek(0x900) == 0x21 && m.inMonitor());
+    save(dir, "tec1_loaded");
+    tec1Keys("g");
+    run(3000);
+    CHECK(!m.inMonitor());
+    save(dir, "tec1_invaders");
+    int16_t samples[512];
+    while (tec1.sound(samples, 512)) {}
+    run(20);
+    CHECK(tec1.sound(samples, 512) > 400);
+    tec1Keys("r");
+    CHECK(m.inMonitor());
+
+    sent.clear();
+    for (const char *p = retro::kTec1Programs.items[2].tape; *p; p++) tec1.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $0900, press GO") != std::string::npos);
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
@@ -255,10 +313,10 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    home::create(emulators, 4);
+    home::create(emulators, 5);
     save(dir, "home");
     CHECK(!home::current());
-    tap(240, 600); // nothing there
+    tap(240, 750); // nothing there
     CHECK(!home::current());
     tap(240, 170);
     CHECK(home::current() == &kim1);
@@ -344,6 +402,8 @@ int main(int argc, char **argv) {
     testSdk86(dir);
     tap(316, 24);
     testMpf1(dir);
+    tap(316, 24);
+    testTec1(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;
