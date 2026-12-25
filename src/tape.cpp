@@ -17,13 +17,13 @@ int hexDigit(char c) {
 TapeLoader::Result TapeLoader::store(uint16_t addr, const uint8_t *data, unsigned count) {
     if (_bytes == 0) {
         _start = addr;
-        _kim.reset();
+        _machine.reset();
     }
     for (unsigned i = 0; i < count; i++) {
-        if (_kim.poke(addr + i, data[i])) _bytes++;
+        if (_machine.poke(addr + i, data[i])) _bytes++;
         else _error = "no RAM at some addresses";
     }
-    _kim.setPoint(_start);
+    _machine.setStart(_start);
     return _error ? Failed : Stored;
 }
 
@@ -64,6 +64,10 @@ TapeLoader::Result TapeLoader::line(const char *text) {
     if (intel && rec[3] == 1) {
         _loading = false;
         return _error ? Failed : Finished;
+    }
+    if (intel && rec[3] == 3 && rec[0] == 4 && _bytes) { // the start address
+        _start = uint16_t(rec[6] << 8 | rec[7]);
+        _machine.setStart(_start);
     }
     if (intel && rec[3] != 0) return Ignored;
     return store(uint16_t(rec[1] << 8 | rec[2]), rec + header, rec[0]);

@@ -1,0 +1,93 @@
+// The parts that the emulators' front panels share, on a 480x800 screen: LED
+// digits, an information panel with a teletype, and a menu.
+#pragma once
+#include <lvgl.h>
+#include <stdint.h>
+
+#include "programs.h"
+#include "tape.h"
+
+namespace panel {
+
+constexpr int kMargin = 12, kInner = 480 - 2 * kMargin;
+constexpr int kKeypadTop = 318, kKeyGap = 8;
+constexpr uint32_t kKeyFace = 0xE9E4D4, kFunctionFace = 0xC9C09C, kStopFace = 0xD9826B;
+
+// The machine's name, a remark, and the Home and Menu buttons.
+class Menu;
+void createHeader(lv_obj_t *screen, const char *name, const char *remark, void (*goHome)(), Menu &menu);
+
+// Six seven-segment digits in groups of four and two.
+class LedDisplay {
+public:
+    static constexpr int kDigits = 6, kSegments = 8; // a-g and the point
+
+    void create(lv_obj_t *screen, bool points);
+    // Brightness from 0 to 1. Small changes are ignored, because a program's
+    // scan and the screen updates aren't in step.
+    void set(int digit, int segment, float level);
+
+private:
+    lv_obj_t *_segments[kDigits][kSegments] = {};
+    float _shown[kDigits][kSegments] = {};
+
+    void draw(int digit, int segment, float level);
+};
+
+struct Field {
+    const char *name;
+    int x;
+};
+
+// Registers and a status line, or the teletype after a tap.
+class InfoPanel {
+public:
+    static constexpr int kMaxFields = 8;
+
+    void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont);
+    void setField(int i, const char *text);
+    void setStatus(const char *text);
+
+    void ttyWrite(char c); // shows up at the next update()
+    void update();
+    void showTty(bool on);
+    // Switches to the teletype when a program next prints something.
+    void showTtyOnOutput() { _switchOnOutput = true; }
+
+private:
+    static constexpr int kRows = 5, kColumns = 27;
+
+    lv_obj_t *_registers, *_tty;
+    lv_obj_t *_values[kMaxFields], *_status, *_ttyLabel;
+    char _text[kRows][kColumns + 1] = {};
+    int _column = 0;
+    bool _changed = false, _switchOnOutput = true;
+
+    void newLine();
+};
+
+struct Switch {
+    const char *name;
+    const char *detail;
+    bool *value;
+};
+
+// Loads example programs and sets switches. Create it last, to cover the rest.
+class Menu {
+public:
+    // done is called with what to tell the user after loading a program; hint
+    // says how to run it.
+    void create(lv_obj_t *screen, retro::TapeLoader &loader, const retro::ProgramList &programs, const char *hint,
+                const Switch *switches, int switchCount, void (*done)(const char *note));
+    void setVisible(bool on) { lv_obj_set_hidden(_shade, !on); }
+
+private:
+    lv_obj_t *_shade;
+    retro::TapeLoader *_loader;
+    const char *_hint;
+    void (*_done)(const char *);
+
+    void load(const retro::Program &program);
+};
+
+} // namespace panel

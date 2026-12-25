@@ -1,4 +1,4 @@
-// Host tests for the emulator core. See test/run.sh.
+// Host tests for the KIM-1. See test/run.sh.
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,20 +8,12 @@
 #include <string>
 #include <vector>
 
+#include "check.h"
 #include "../src/kim1.h"
 #include "../src/programs.h"
 #include "../src/tape.h"
 
 using namespace retro;
-
-static int failures = 0;
-#define CHECK(cond)                                                    \
-    do {                                                               \
-        if (!(cond)) {                                                 \
-            printf("%s:%d: failed: %s\n", __func__, __LINE__, #cond);  \
-            failures++;                                                \
-        }                                                              \
-    } while (0)
 
 struct Ram final : Bus {
     std::vector<uint8_t> m = std::vector<uint8_t>(0x10000);
@@ -291,10 +283,10 @@ static void waitingForTeletypeCanBeStopped() {
 }
 
 static void examplePrograms() {
-    CHECK(kProgramCount == 4);
+    CHECK(kKim1Programs.count == 4);
     Machine k[4];
     for (int i = 0; i < 4; i++) {
-        CHECK(TapeLoader(k[i]).load(kPrograms[i].tape));
+        CHECK(TapeLoader(k[i]).load(kKim1Programs.items[i].tape));
         k[i].press(Kim1::Go);
         CHECK(!k[i].inMonitor() && !*k[i].message());
     }
@@ -340,7 +332,7 @@ static void keepsTime() {
     // Uneven slices must not add up to extra cycles.
     Machine a, b;
     for (Machine *m : {&a, &b}) {
-        CHECK(TapeLoader(*m).load(kPrograms[0].tape));
+        CHECK(TapeLoader(*m).load(kKim1Programs.items[0].tape));
         m->press(Kim1::Go);
     }
     a.run(5000000);
@@ -367,6 +359,6 @@ int main() {
     waitingForTeletypeCanBeStopped();
     examplePrograms();
     keepsTime();
-    puts(failures ? "FAILED" : "core: all tests passed");
+    puts(failures ? "FAILED" : "kim1: all tests passed");
     return failures != 0;
 }

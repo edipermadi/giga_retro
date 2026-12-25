@@ -1,0 +1,21 @@
+; Flashing HELP
+; Shows characters with OUTPT.
+;
+; 2000  31 C8 20           LXI  SP,20C8H
+; 2003  21 20 20    show:  LXI  H,help
+; 2006  CD 12 20           CALL field
+; 2009  21 24 20           LXI  H,blank
+; 200C  CD 12 20           CALL field
+; 200F  C3 03 20           JMP  show
+; 2012  3E 00       field: MVI  A,0                ; address field
+; 2014  06 00              MVI  B,0                ; no decimal point
+; 2016  CD B7 02           CALL OUTPT
+; 2019  11 00 A0           LXI  D,0A000H
+; 201C  CD F1 05           CALL DELAY
+; 201F  C9                 RET
+; 2020  10 0E 11..  help:  DB   10H,0EH,11H,12H
+; 2024  15 15 15..  blank: DB   15H,15H,15H,15H
+:1020000031C820212020CD1220212420CD1220C330
+:1020100003203E000600CDB7021100A0CDF105C996
+:08202000100E11121515151523
+:00000001FF

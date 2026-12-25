@@ -1,0 +1,36 @@
+# Compiles the tests, and LVGL with the firmware's settings, for the PC.
+B := build/host
+SRC := $(wildcard src/*.cpp)
+OBJ := $(SRC:src/%.cpp=$(B)/%.o)
+LV_SRC := $(shell find $(LVGL_DIR)/src -name '*.c')
+LV_OBJ := $(LV_SRC:$(LVGL_DIR)/%.c=$(B)/lvgl/%.o)
+LV := -Isrc -I$(LVGL_DIR) '-DLV_CONF_PATH=<kim_lv_conf.h>'
+CXXFLAGS := -std=c++14 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover
+
+all: $(B)/test_kim1 $(B)/test_sdk85 $(B)/test_ui
+
+$(B)/test_%: $(B)/tests/test_%.o $(B)/libretro.a $(B)/lvgl/liblvgl.a
+	g++ $(CXXFLAGS) $^ -o $@
+
+$(B)/libretro.a: $(OBJ)
+	rm -f $@
+	ar rcs $@ $^
+
+$(B)/%.o: src/%.cpp
+	@mkdir -p $(@D)
+	g++ $(CXXFLAGS) $(LV) -MMD -c $< -o $@
+
+$(B)/tests/%.o: test/%.cpp
+	@mkdir -p $(@D)
+	g++ $(CXXFLAGS) $(LV) -MMD -c $< -o $@
+
+$(B)/lvgl/liblvgl.a: $(LV_OBJ)
+	rm -f $@
+	ar rcs $@ $^
+
+$(B)/lvgl/%.o: $(LVGL_DIR)/%.c src/kim_lv_conf.h
+	@mkdir -p $(@D)
+	gcc -O1 -w $(LV) -c $< -o $@
+
+.SECONDARY:
+-include $(wildcard $(B)/*.d $(B)/tests/*.d)

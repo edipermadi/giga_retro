@@ -2,20 +2,31 @@
 #pragma once
 #include <stdint.h>
 
-#include "kim1.h"
-
 namespace retro {
+
+// A machine that programs can be loaded into.
+class LoadTarget {
+public:
+    virtual void reset() = 0;
+    // Stores into RAM; returns false if there is none at the address.
+    virtual bool poke(uint16_t addr, uint8_t value) = 0;
+    // Makes GO run the program at this address.
+    virtual void setStart(uint16_t addr) = 0;
+
+protected:
+    ~LoadTarget() = default;
+};
 
 class TapeLoader {
 public:
     enum Result { Ignored, Stored, Finished, Failed };
 
-    explicit TapeLoader(Kim1 &machine) : _kim(machine) {}
+    explicit TapeLoader(LoadTarget &machine) : _machine(machine) {}
 
     static bool isRecord(char first) { return first == ';' || first == ':'; }
 
     // Handles one line. The first record of a tape resets the machine and
-    // points the monitor at its address, ready for GO.
+    // sets the start address, ready for GO.
     Result line(const char *text);
     // Loads a whole tape; true if every record was good.
     bool load(const char *text);
@@ -28,7 +39,7 @@ public:
     const char *error() const { return _error; }
 
 private:
-    Kim1 &_kim;
+    LoadTarget &_machine;
     bool _loading = false;
     uint16_t _start = 0;
     unsigned _bytes = 0;

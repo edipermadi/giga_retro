@@ -1,4 +1,4 @@
-// Example programs, as paper tape.
+// Example programs, as paper tape or Intel HEX.
 #pragma once
 
 namespace retro {
@@ -7,7 +7,10 @@ struct Program {
     const char *name;
     const char *tape;
 };
-extern const Program kPrograms[];
-extern const int kProgramCount;
+struct ProgramList {
+    const Program *items;
+    int count;
+};
+extern const ProgramList kKim1Programs, kSdk85Programs;
 
 } // namespace retro

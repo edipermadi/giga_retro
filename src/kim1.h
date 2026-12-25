@@ -12,34 +12,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "byte_queue.h"
 #include "mos6502.h"
 #include "riot6530.h"
+#include "tape.h"
 
 namespace retro {
 
-// A small queue. When it is full, new entries are dropped.
-template <size_t Size> class ByteQueue {
-public:
-    bool empty() const { return _head == _tail; }
-    void push(uint8_t v) {
-        const size_t next = (_head + 1) % Size;
-        if (next == _tail) return;
-        _data[_head] = v;
-        _head = next;
-    }
-    uint8_t pop() { // only when not empty
-        const uint8_t v = _data[_tail];
-        _tail = (_tail + 1) % Size;
-        return v;
-    }
-    void clear() { _head = _tail = 0; }
-
-private:
-    uint8_t _data[Size];
-    size_t _head = 0, _tail = 0;
-};
-
-class Kim1 : private Bus {
+class Kim1 : public LoadTarget, private Bus {
 public:
     // Keypad codes, as the monitor's GETKEY returns them; 0-15 are the digits.
     enum Key : uint8_t { AD = 0x10, DA, Plus, Go, Pc, NoKey };
@@ -62,13 +42,13 @@ public:
     void keyDown(uint8_t key);
     void keyUp(uint8_t key);
     void stop() { _cpu.nmi(); } // ST
-    void reset();               // RS
+    void reset() override;      // RS
 
     bool sst = false;         // the single-step switch
     bool expandedRam = false; // RAM at $0400-$13FF
 
     // Teletype, through the built-in monitor's routines.
-    ByteQueue<256> ttyIn, ttyOut;
+    TtyQueue ttyIn, ttyOut;
 
     // Brightness (0-1) of each segment, from how long it was lit since the
     // last call. Digits run left to right; segments are a-g.
@@ -87,8 +67,8 @@ public:
     void setPoint(uint16_t a);
 
     uint8_t peek(uint16_t addr) const { return _mem[addr & 0x1FFF]; }
-    // Stores into RAM; returns false if there is none at the address.
-    bool poke(uint16_t addr, uint8_t value);
+    bool poke(uint16_t addr, uint8_t value) override;
+    void setStart(uint16_t addr) override { setPoint(addr); }
 
     // Zero page locations the monitor uses.
     enum : uint8_t {

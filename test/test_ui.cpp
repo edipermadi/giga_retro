@@ -1,4 +1,4 @@
-// Runs the front panel on the PC: taps it, checks the machine's reaction and
+// Runs the screens on the PC: taps them, checks the machine's reaction and
 // saves pictures of it as PPM files in the directory given. See test/run.sh.
 #include <lvgl.h>
 #include <stdio.h>
@@ -6,31 +6,28 @@
 
 #include <string>
 
+#include "check.h"
+#include "../src/home.h"
+#include "../src/kim1_emulator.h"
 #include "../src/programs.h"
-#include "../src/ui.h"
+#include "../src/sdk85_emulator.h"
 
 static uint32_t clockMs = 0;
 static lv_point_t finger;
 static bool fingerDown = false;
-static uint16_t frame[ui::kWidth * ui::kHeight];
-static uint8_t drawBuffer[ui::kWidth * 40 * 2] __attribute__((aligned(64)));
+static uint16_t frame[kScreenWidth * kScreenHeight];
+static uint8_t drawBuffer[kScreenWidth * 40 * 2] __attribute__((aligned(64)));
 static unsigned long flushedPixels = 0;
-static int failures = 0;
 
-#define CHECK(cond)                                         \
-    do {                                                    \
-        if (!(cond)) {                                      \
-            printf("line %d: failed: %s\n", __LINE__, #cond); \
-            failures++;                                     \
-        }                                                   \
-    } while (0)
-
-static retro::Kim1 kim;
-static retro::TapeLoader tape(kim);
+static Kim1Emulator kim1(nullptr);
+static retro::Kim1 &kim = kim1.machine;
+static Sdk85Emulator sdk85;
+static Emulator *const emulators[] = {&kim1, &sdk85};
+static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
     const int w = lv_area_get_width(a);
-    for (int y = a->y1; y <= a->y2; y++, px += w * 2) memcpy(&frame[y * ui::kWidth + a->x1], px, w * 2);
+    for (int y = a->y1; y <= a->y2; y++, px += w * 2) memcpy(&frame[y * kScreenWidth + a->x1], px, w * 2);
     flushedPixels += lv_area_get_size(a);
     lv_display_flush_ready(d);
 }
@@ -38,8 +35,11 @@ static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
 static void run(int ms) {
     for (int i = 0; i < ms; i += 5) {
         clockMs += 5;
-        kim.run(5000);
-        while (!kim.ttyOut.empty()) ui::ttyWrite(char(kim.ttyOut.pop()));
+        if (Emulator *e = home::current()) {
+            e->run(5000);
+            char out[64];
+            sent.append(out, e->send(out, sizeof out));
+        }
         lv_timer_handler();
     }
 }
@@ -62,6 +62,15 @@ static void keys(const char *names) {
             if (const char *at = strchr(rows[r], *names)) key(r, int(at - rows[r]));
 }
 
+// The same for the SDK-85: M = SUBST MEM, R = EXAM REG, S = SINGLE STEP,
+// X = RESET, V = VECT INTR.
+static void sdkKeys(const char *names) {
+    static const char *const rows[] = {"XVCDEF", "SG89AB", "MR4567", ",.0123"};
+    for (; *names; names++)
+        for (int r = 0; r < 4; r++)
+            if (const char *at = strchr(rows[r], *names)) tap(46 + int(at - rows[r]) * 77, 372 + r * 116);
+}
+
 static void save(const char *dir, const char *name) {
     run(300);
     FILE *f = fopen((std::string(dir) + "/" + name + ".ppm").c_str(), "wb");
@@ -69,7 +78,7 @@ static void save(const char *dir, const char *name) {
         CHECK(!"open the picture file");
         return;
     }
-    fprintf(f, "P6 %d %d 255\n", ui::kWidth, ui::kHeight);
+    fprintf(f, "P6 %d %d 255\n", kScreenWidth, kScreenHeight);
     for (uint16_t p : frame) {
         const uint8_t rgb[3] = {uint8_t((p >> 11) * 255 / 31), uint8_t((p >> 5 & 63) * 255 / 63), uint8_t((p & 31) * 255 / 31)};
         fwrite(rgb, 1, 3, f);
@@ -77,11 +86,58 @@ static void save(const char *dir, const char *name) {
     fclose(f);
 }
 
+static void testSdk85(const char *dir) {
+    retro::Sdk85 &m = sdk85.machine;
+    tap(240, 290);
+    CHECK(home::current() == &sdk85);
+    save(dir, "sdk85");
+    sdkKeys("M2000,01,23,45,67,89,AB,CD,EF.");
+    static const uint8_t typed[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    for (int i = 0; i < 8; i++) CHECK(m.peek(uint16_t(0x2000 + i)) == typed[i]);
+    sdkKeys("RA5A,");
+    save(dir, "sdk85_examine");
+    sdkKeys(".S2000,");
+    CHECK(m.registers().a == 0x5A && m.registers().pc == 0x2003 && m.registers().bc == 0x4523);
+
+    tap(420, 24); // the menu: the SID switch, then the counter
+    save(dir, "sdk85_menu");
+    CHECK(!m.sid);
+    tap(382, 589);
+    CHECK(m.sid && !m.expandedRam);
+    tap(240, 180);
+    CHECK(m.peek(0x2000) == 0x31);
+    sdkKeys("G.");
+    run(2000);
+    CHECK(!m.inMonitor());
+    save(dir, "sdk85_counter");
+    sdkKeys("V");
+    CHECK(m.halted());
+
+    // Each machine keeps its own state.
+    tap(316, 24);
+    tap(240, 170);
+    CHECK(home::current() == &kim1);
+    tap(316, 24);
+    tap(240, 290);
+    CHECK(home::current() == &sdk85 && m.halted());
+
+    sent.clear();
+    for (const char *p = retro::kSdk85Programs.items[4].tape; *p; p++) sdk85.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $2000, press GO, EXEC") != std::string::npos);
+    sdkKeys("G.");
+    sent.clear();
+    for (char c : {'H', 'I', '\r', '\n'}) sdk85.receive(c);
+    run(100);
+    CHECK(sent == "HI\r\n");
+    save(dir, "sdk85_teletype");
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
     lv_tick_set_cb([]() -> uint32_t { return clockMs; });
-    lv_display_t *d = lv_display_create(ui::kWidth, ui::kHeight);
+    lv_display_t *d = lv_display_create(kScreenWidth, kScreenHeight);
     lv_display_set_color_format(d, LV_COLOR_FORMAT_RGB565);
     lv_display_set_flush_cb(d, flush);
     lv_display_set_buffers(d, drawBuffer, nullptr, sizeof drawBuffer, LV_DISPLAY_RENDER_MODE_PARTIAL);
@@ -92,7 +148,13 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    ui::create(kim, tape);
+    home::create(emulators, 2);
+    save(dir, "home");
+    CHECK(!home::current());
+    tap(240, 600); // nothing there
+    CHECK(!home::current());
+    tap(240, 170);
+    CHECK(home::current() == &kim1);
 
     // Every digit key, in both modes
     keys("@0123");
@@ -138,15 +200,39 @@ int main(int argc, char **argv) {
     run(1000);
     printf("counter: %lu pixels redrawn per second\n", flushedPixels);
     save(dir, "counter");
+
+    // Going home pauses the program, and opening the KIM-1 again resumes it.
+    tap(316, 24);
+    CHECK(!home::current());
+    const uint16_t count = kim.point();
+    const uint8_t low = kim.peek(retro::Kim1::INH);
+    run(1000);
+    CHECK(kim.point() == count && kim.peek(retro::Kim1::INH) == low);
+    save(dir, "home_paused");
+    tap(240, 170);
+    CHECK(home::current() == &kim1 && !kim.inMonitor());
+    run(1000);
+    CHECK(kim.peek(retro::Kim1::INH) != low);
+    save(dir, "resumed");
     keys("T");
     CHECK(kim.inMonitor());
 
-    CHECK(tape.load(retro::kPrograms[3].tape));
+    // Load the teletype program over the serial port, then type on it.
+    sent.clear();
+    for (const char *p = retro::kKim1Programs.items[3].tape; *p; p++) kim1.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $0200, press GO") != std::string::npos);
     keys("G");
-    for (char c : {'H', 'I', '\r'}) kim.ttyIn.push(c);
+    sent.clear();
+    for (char c : {'H', 'I', '\r', '\n'}) kim1.receive(c);
+    run(100);
+    CHECK(sent == "HI\r\r\n");
     save(dir, "teletype");
     keys("R");
     CHECK(kim.inMonitor());
+
+    tap(316, 24);
+    testSdk85(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;

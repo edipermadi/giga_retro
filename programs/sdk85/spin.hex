@@ -1,0 +1,36 @@
+; Spinner
+; Writes to the 8279 directly. The SOD light flashes once a turn.
+; Bits 7-0 are segments d c b a point g f e, and 0 lights one.
+;
+; 2000  06 10              MVI  B,10H              ; segment a
+; 2002  3E 90       loop:  MVI  A,90H              ; 8279: write from the first digit on
+; 2004  32 00 19           STA  1900H
+; 2007  0E 06              MVI  C,6
+; 2009  78                 MOV  A,B
+; 200A  2F                 CMA
+; 200B  32 00 18    digit: STA  1800H
+; 200E  0D                 DCR  C
+; 200F  C2 0B 20           JNZ  digit
+; 2012  78                 MOV  A,B                ; SOD on with segment a
+; 2013  FE 10              CPI  10H
+; 2015  3E 40              MVI  A,40H
+; 2017  C2 1C 20           JNZ  dark
+; 201A  3E C0              MVI  A,0C0H
+; 201C  30          dark:  SIM
+; 201D  11 00 30           LXI  D,3000H
+; 2020  1B          wait:  DCX  D
+; 2021  7A                 MOV  A,D
+; 2022  B3                 ORA  E
+; 2023  C2 20 20           JNZ  wait
+; 2026  78                 MOV  A,B                ; next: a b c d e f
+; 2027  07                 RLC
+; 2028  FE 04              CPI  04H                ; g is next, so start again
+; 202A  C2 2F 20           JNZ  keep
+; 202D  3E 10              MVI  A,10H
+; 202F  47          keep:  MOV  B,A
+; 2030  C3 02 20           JMP  loop
+:1020000006103E903200190E06782F3200180DC2CD
+:102010000B2078FE103E40C21C203EC03011003024
+:102020001B7AB3C220207807FE04C22F203E10473F
+:03203000C30220C8
+:00000001FF

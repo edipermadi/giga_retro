@@ -1,0 +1,19 @@
+; Key codes
+; Shows how many keys were pressed, and the code of the last one.
+;
+; 2000  31 C8 20           LXI  SP,20C8H
+; 2003  3E 08              MVI  A,08H              ; unmask the keys
+; 2005  30                 SIM
+; 2006  11 00 00           LXI  D,0                ; how many
+; 2009  D5          loop:  PUSH D
+; 200A  06 00              MVI  B,0
+; 200C  CD 63 03           CALL UPDAD
+; 200F  CD E7 02           CALL RDKBD              ; waits for a key
+; 2012  06 00              MVI  B,0
+; 2014  CD 6E 03           CALL UPDDT
+; 2017  D1                 POP  D
+; 2018  13                 INX  D
+; 2019  C3 09 20           JMP  loop
+:1020000031C8203E0830110000D50600CD6303CD55
+:0C201000E7020600CD6E03D113C30920C7
+:00000001FF

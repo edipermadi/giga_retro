@@ -1,0 +1,29 @@
+; Teletype
+; Prints a greeting, then echoes what is typed on the serial port.
+;
+; 2000  31 C8 20           LXI  SP,20C8H
+; 2003  21 28 20           LXI  H,text
+; 2006  7E          next:  MOV  A,M
+; 2007  B7                 ORA  A
+; 2008  CA 13 20           JZ   echo
+; 200B  4F                 MOV  C,A
+; 200C  CD FA 07           CALL CO
+; 200F  23                 INX  H
+; 2010  C3 06 20           JMP  next
+; 2013  CD FD 07    echo:  CALL CI
+; 2016  FE 0D              CPI  0DH
+; 2018  CA 22 20           JZ   line
+; 201B  4F                 MOV  C,A
+; 201C  CD FA 07           CALL CO
+; 201F  C3 13 20           JMP  echo
+; 2022  CD EB 05    line:  CALL CROUT
+; 2025  C3 13 20           JMP  echo
+; 2028  0D 0A 48..  text:  DB   0DH,0AH,'HELLO FROM THE SDK-85',0DH,0AH
+; 2041  54 59 50..         DB   'TYPE ON YOUR PC',0DH,0AH,0
+:1020000031C8202128207EB7CA13204FCDFA0723DC
+:10201000C30620CDFD07FE0DCA22204FCDFA07C30F
+:102020001320CDEB05C313200D0A48454C4C4F201F
+:1020300046524F4D205448452053444B2D38350DC2
+:102040000A54595045204F4E20594F555220504365
+:032050000D0A0076
+:00000001FF

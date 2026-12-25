@@ -3,7 +3,7 @@
 
 namespace retro {
 
-const Program kPrograms[] = {
+static const Program kim1Programs[] = {
     {"Counter",
      ";180200D8A90085F985FA85FBA91085E0201F1FC6E0D0F9F818A5F90EB1\n"
      ";140218690185F9A5FA690085FAA5FB690085FBD84C09020A55\n"
@@ -28,6 +28,44 @@ const Program kPrograms[] = {
      ";0000030003\n"
     },
 };
-const int kProgramCount = sizeof kPrograms / sizeof *kPrograms;
+const ProgramList kKim1Programs = {kim1Programs, sizeof kim1Programs / sizeof *kim1Programs};
+
+static const Program sdk85Programs[] = {
+    {"Counter",
+     ":1020000031C8203E0830210000FBE50600EBCD631F\n"
+     ":1020100003110018CDF105E17DC601276FD209201B\n"
+     ":0B2020007CC6012767C30920FB76C9BE\n"
+     ":0320D400C32820FE\n"
+     ":00000001FF\n"
+    },
+    {"Flashing HELP",
+     ":1020000031C820212020CD1220212420CD1220C330\n"
+     ":1020100003203E000600CDB7021100A0CDF105C996\n"
+     ":08202000100E11121515151523\n"
+     ":00000001FF\n"
+    },
+    {"Key codes",
+     ":1020000031C8203E0830110000D50600CD6303CD55\n"
+     ":0C201000E7020600CD6E03D113C30920C7\n"
+     ":00000001FF\n"
+    },
+    {"Spinner",
+     ":1020000006103E903200190E06782F3200180DC2CD\n"
+     ":102010000B2078FE103E40C21C203EC03011003024\n"
+     ":102020001B7AB3C220207807FE04C22F203E10473F\n"
+     ":03203000C30220C8\n"
+     ":00000001FF\n"
+    },
+    {"Teletype",
+     ":1020000031C8202128207EB7CA13204FCDFA0723DC\n"
+     ":10201000C30620CDFD07FE0DCA22204FCDFA07C30F\n"
+     ":102020001320CDEB05C313200D0A48454C4C4F201F\n"
+     ":1020300046524F4D205448452053444B2D38350DC2\n"
+     ":102040000A54595045204F4E20594F555220504365\n"
+     ":032050000D0A0076\n"
+     ":00000001FF\n"
+    },
+};
+const ProgramList kSdk85Programs = {sdk85Programs, sizeof sdk85Programs / sizeof *sdk85Programs};
 
 } // namespace retro

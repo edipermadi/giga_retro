@@ -1,0 +1,34 @@
+; Counter
+; Counts in decimal. VECT INTR pauses it, any other key goes on.
+;
+; 2000  31 C8 20           LXI  SP,20C8H
+; 2003  3E 08              MVI  A,08H              ; unmask the keys and VECT INTR
+; 2005  30                 SIM
+; 2006  21 00 00           LXI  H,0                ; the count
+; 2009  FB          loop:  EI
+; 200A  E5                 PUSH H
+; 200B  06 00              MVI  B,0                ; no decimal point
+; 200D  EB                 XCHG
+; 200E  CD 63 03           CALL UPDAD              ; shows DE
+; 2011  11 00 18           LXI  D,1800H
+; 2014  CD F1 05           CALL DELAY
+; 2017  E1                 POP  H
+; 2018  7D                 MOV  A,L                ; add 1, in decimal
+; 2019  C6 01              ADI  1
+; 201B  27                 DAA
+; 201C  6F                 MOV  L,A
+; 201D  D2 09 20           JNC  loop
+; 2020  7C                 MOV  A,H
+; 2021  C6 01              ADI  1
+; 2023  27                 DAA
+; 2024  67                 MOV  H,A
+; 2025  C3 09 20           JMP  loop
+; 2028  FB          pause: EI
+; 2029  76                 HLT                     ; until a key is pressed
+; 202A  C9                 RET
+; 20D4  C3 28 20           JMP  pause              ; VECT INTR comes here
+:1020000031C8203E0830210000FBE50600EBCD631F
+:1020100003110018CDF105E17DC601276FD209201B
+:0B2020007CC6012767C30920FB76C9BE
+:0320D400C32820FE
+:00000001FF
