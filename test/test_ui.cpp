@@ -9,6 +9,7 @@
 #include "check.h"
 #include "../src/home.h"
 #include "../src/kim1_emulator.h"
+#include "../src/mpf1_emulator.h"
 #include "../src/programs.h"
 #include "../src/sdk85_emulator.h"
 #include "../src/sdk86_emulator.h"
@@ -24,7 +25,8 @@ static Kim1Emulator kim1(nullptr);
 static retro::Kim1 &kim = kim1.machine;
 static Sdk85Emulator sdk85;
 static Sdk86Emulator sdk86(nullptr);
-static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86};
+static Mpf1Emulator mpf1(nullptr);
+static Emulator *const emulators[] = {&kim1, &sdk85, &sdk86, &mpf1};
 static std::string sent; // to the serial port
 
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -186,6 +188,58 @@ static void testSdk86(const char *dir) {
     save(dir, "sdk86_teletype");
 }
 
+// The MPF-1, with small letters for the commands: z = RS, n = MONI, a = ADDR,
+// p = PC, r = REG, g = GO, s = STEP, w = TAPE WR.
+static void mpf1Keys(const char *names) {
+    static const char *const rows[] = {"zniuwt", "adprix", "bcCDEF", "ml89AB", "sg4567", "-+0123"};
+    for (; *names; names++)
+        for (int r = 0; r < 6; r++)
+            if (const char *at = strchr(rows[r], *names)) {
+                tap(46 + int(at - rows[r]) * 77, 353 + r * 78);
+                run(60);
+            }
+}
+
+static void testMpf1(const char *dir) {
+    retro::Mpf1 &m = mpf1.machine;
+    tap(240, 522);
+    CHECK(home::current() == &mpf1);
+    run(1500);
+    save(dir, "mpf1");
+    mpf1Keys("a1800d01+23+45+67+89+AB+CD+EF");
+    static const uint8_t typed[] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF};
+    for (int i = 0; i < 8; i++) CHECK(m.peek(uint16_t(0x1800 + i)) == typed[i]);
+    mpf1Keys("a1800s"); // LD BC,4523H
+    CHECK(m.registers().main[1] == 0x4523 && m.registers().pc == 0x1803);
+    mpf1Keys("r1");
+    save(dir, "mpf1_register");
+    tap(240, 250); // no teletype to show
+    mpf1Keys("m1");
+    save(dir, "mpf1_move");
+
+    tap(420, 24); // the menu: the RAM switch, then the counter
+    save(dir, "mpf1_menu");
+    tap(382, 519);
+    CHECK(m.expandedRam);
+    tap(240, 244);
+    CHECK(m.peek(0x1800) == 0x21);
+    mpf1Keys("pg");
+    run(2000);
+    CHECK(!m.inMonitor());
+    save(dir, "mpf1_counter");
+    int16_t samples[512];
+    while (mpf1.sound(samples, 512)) {}
+    run(20);
+    CHECK(mpf1.sound(samples, 512) > 400);
+    mpf1Keys("n");
+    CHECK(m.inMonitor());
+
+    sent.clear();
+    for (const char *p = retro::kMpf1Programs.items[2].tape; *p; p++) mpf1.receive(*p);
+    run(50);
+    CHECK(sent.find("bytes at $1800, press PC and GO") != std::string::npos);
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     lv_init();
@@ -201,7 +255,7 @@ int main(int argc, char **argv) {
         data->state = fingerDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     });
     lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
-    home::create(emulators, 3);
+    home::create(emulators, 4);
     save(dir, "home");
     CHECK(!home::current());
     tap(240, 600); // nothing there
@@ -288,6 +342,8 @@ int main(int argc, char **argv) {
     testSdk85(dir);
     tap(316, 24);
     testSdk86(dir);
+    tap(316, 24);
+    testMpf1(dir);
 
     puts(failures ? "FAILED" : "ui: all tests passed");
     return failures != 0;

@@ -168,10 +168,10 @@ void LedDisplay::set(int d, int s, float level) {
 // --- Information panel -----------------------------------------------------
 
 void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
-                       FieldLayout layout) {
+                       FieldLayout layout, const char *remark) {
     LV_ASSERT(count <= kMaxFields);
     lv_obj_t *box = makeBox(screen, kMargin, 194, kInner, 114, kPanel, 8);
-    lv_obj_set_clickable(box, true);
+    lv_obj_set_clickable(box, !remark);
     lv_obj_add_event_cb(box,
                         [](lv_event_t *e) {
                             auto *self = static_cast<InfoPanel *>(lv_event_get_user_data(e));
@@ -187,12 +187,13 @@ void InfoPanel::create(lv_obj_t *screen, const Field *fields, int count, const l
     for (int i = 0; i < count; i++) {
         const int x = fields[i].x, y = 8 + (table ? i / kTableColumns * 19 : 0);
         makeLabel(_registers, x, y, &lv_font_montserrat_14, kDim, fields[i].name);
-        _values[i] = makeLabel(_registers, x + (table ? 26 : 0), y + (table ? 0 : 20), valueFont, kText, "");
+        _values[i] = makeLabel(_registers, x + (table ? 30 : 0), y + (table ? 0 : 20), valueFont, kText, "");
     }
     _status = makeLabel(_registers, 14, table ? 67 : 56, &lv_font_montserrat_18, kAccent, "");
     lv_obj_set_width(_status, kInner - 28);
     lv_label_set_long_mode(_status, LV_LABEL_LONG_DOT);
-    makeLabel(_registers, 14, table ? 92 : 90, &lv_font_montserrat_14, kDim, "Tap here for the teletype");
+    makeLabel(_registers, 14, table ? 92 : 90, &lv_font_montserrat_14, kDim,
+              remark ? remark : "Tap here for the teletype");
     _ttyLabel = makeLabel(_tty, 12, 10, &lv_font_unscii_16, kText, "");
     lv_obj_set_style_text_line_space(_ttyLabel, 3, 0);
     showTty(false);

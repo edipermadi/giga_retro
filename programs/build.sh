@@ -2,7 +2,7 @@
 # Puts the example programs into src/programs.cpp. The KIM-1's need the kim1
 # emulator from gtk-rust-retro for its assembler; set KIM1 to its path. The
 # SDK-85's are already assembled, with their source as comments. The SDK-86's
-# need the GNU assembler for x86 (binutils).
+# need the GNU assembler for x86 (binutils), and the MPF-1's python3.
 set -eu
 cd "$(dirname "$0")"
 KIM1=${KIM1:-kim1}
@@ -50,6 +50,14 @@ entry() { # source file, records
     done
     echo '};'
     echo 'const ProgramList kSdk86Programs = {sdk86Programs, sizeof sdk86Programs / sizeof *sdk86Programs};'
+    echo
+    echo 'static const Program mpf1Programs[] = {'
+    for p in counter dice tune hello; do
+        python3 -I z80asm.py mpf1/$p.asm >"$T/$p.hex"
+        entry mpf1/$p.asm "$T/$p.hex"
+    done
+    echo '};'
+    echo 'const ProgramList kMpf1Programs = {mpf1Programs, sizeof mpf1Programs / sizeof *mpf1Programs};'
     echo
     echo '} // namespace retro'
 } >"$T/programs.cpp"

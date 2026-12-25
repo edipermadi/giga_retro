@@ -50,8 +50,9 @@ class InfoPanel {
 public:
     static constexpr int kMaxFields = 14, kTableColumns = 5;
 
+    // remark is for machines without a teletype, in place of the way to it.
     void create(lv_obj_t *screen, const Field *fields, int count, const lv_font_t *valueFont,
-                FieldLayout layout = FieldLayout::Row);
+                FieldLayout layout = FieldLayout::Row, const char *remark = nullptr);
     void setField(int i, const char *text);
     void setStatus(const char *text);
 

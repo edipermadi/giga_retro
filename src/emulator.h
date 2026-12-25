@@ -23,6 +23,8 @@ public:
     // The serial port: takes a character; returns up to max characters to send.
     virtual void receive(char c) = 0;
     virtual size_t send(char *out, size_t max) = 0;
+    // Returns up to max sound samples, 32000 for each second that it ran.
+    virtual size_t sound(int16_t *, size_t) { return 0; }
 
 protected:
     ~Emulator() = default;

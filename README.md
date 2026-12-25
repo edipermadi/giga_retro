@@ -1,12 +1,13 @@
 # giga_retro
 
 Arduino Giga Retro Devkit: retro computer emulators for the Arduino GIGA R1 WiFi with the
-GIGA Display Shield, using LVGL. There are three so far: the KIM-1 and
-Intel's SDK-85 and SDK-86.
+GIGA Display Shield, using LVGL. There are four so far: the KIM-1, Intel's SDK-85 and SDK-86, and
+the Micro-Professor MPF-1.
 
 ![The KIM-1 running its counter example](docs/panel.png)
 ![The SDK-85 running its counter example](docs/sdk85.png)
 ![The SDK-86 running its counter example](docs/sdk86.png)
+![The MPF-1 running its counter example](docs/mpf1.png)
 
 The KIM-1 emulator covers the MOS Technology KIM-1 (1976): a 1 MHz 6502, 1K of RAM, two 6530s, a
 six-digit LED display and the 23-key keypad.
@@ -17,7 +18,12 @@ RAM, ports and timer in an 8155, and an 8279 with six LED digits and 24 keys.
 The SDK-86 emulator covers Intel's 8086 design kit (1978): an 8086 at 2.46 or 4.9 MHz, 2K of RAM, an
 8279 with eight LED digits and 24 keys, an 8251A serial port and two 8255A parallel ports.
 
-The emulation cores are C++ ports of the `kim1`, `sdk85` and `sdk86` emulators in gtk-rust-retro.
+The MPF-1 emulator covers Multitech's Micro-Professor (1981): a Z80 at 1.79 MHz, 2K of RAM, six LED
+digits and 36 keys, a speaker, a cassette, a Z80 CTC and the outputs of a Z80 PIO. The sound comes out
+of the GIGA's 3.5 mm audio jack.
+
+Except for the MPF-1's, the emulation cores are C++ ports of the `kim1`, `sdk85` and `sdk86`
+emulators in gtk-rust-retro.
 
 ## Build and flash
 
@@ -105,6 +111,34 @@ monitor. Programs can use the RAM from `0100`.
 
 **Menu** loads the example programs, adds 2K of RAM at `0800-0FFF`, and sets the 4.9 MHz clock.
 
+### MPF-1
+
+The keys have the original's names in a different arrangement, to fit the screen. The points in the
+display show what the digit keys change.
+
+| Key | Use |
+|---|---|
+| **ADDR**, **DATA** | digits set the address, or the byte there; **+** and **-** go to the next and the last |
+| **PC** | shows the program counter |
+| **REG** | then a digit key, for the register in its legend; **DATA** to change it |
+| **GO**, **STEP** | run from the address on the display, or one instruction |
+| **SBR**, **CBR** | set the breakpoint at the address on the display, or clear it |
+| **INS**, **DEL** | make room for a byte after this one, or remove this one |
+| **MOVE** | start **+** end **+** destination **GO** |
+| **RELA** | address of the jump **+** its target **GO** fills in the offset |
+| **TAPE WR** | a name of four digits **+** start **+** end **GO** |
+| **TAPE RD** | the name **GO** |
+| **MONI**, **RS** | stop a program: **MONI** keeps its registers |
+| **INTR**, **USER KEY** | for programs: an interrupt, and bit 6 of port 0 |
+
+For example, `ADDR 1800 DATA 3E + 42 + F7`, then `PC GO` runs `LD A,42H; RST 30H` and returns to the
+monitor. Programs can use the RAM from `1800` to about `1F00`.
+
+The cassette holds one recording, until the power goes off. As on the original it is slow: 9 seconds
+and 16 more for each 256 bytes. The recorder starts and stops by itself.
+
+**Menu** loads the example programs and adds 2K of RAM at `2000-27FF`.
+
 ## Loading programs
 
 Open the computer, then send Intel HEX, or KIM-1 paper tape (`;18020000...`), to the serial port as text:
@@ -118,7 +152,8 @@ also set the start address (type 03) and, for the SDK-86, the segment (types 02 
 
 The examples' sources are in `programs/`. `programs/build.sh` assembles them into the
 firmware: the KIM-1's with gtk-rust-retro's assembler, the SDK-85's are already HEX files with their
-source as comments, and the SDK-86's use the GNU assembler.
+source as comments, the SDK-86's use the GNU assembler, and the
+MPF-1's `programs/z80asm.py`.
 
 ## Monitor ROMs
 
@@ -171,6 +206,18 @@ The display follows the manual and the original ROM: digits are numbered from th
 8279's memory, and `+` and `-` have codes 13h and 12h. In gtk-rust-retro's `sdk86` these are the
 other way round, so programs that write digits or read those keys need changes here.
 
+### MPF-1
+
+Without a ROM, a built-in monitor takes its place. It was written from the original's published
+listing: the keys do the same, and its variables and subroutines (`SCAN`, `SCAN1`, `HEX7`, `HEX7SG`,
+`RAMCHK`, `TONE`, `TONE1K`, `TONE2K`) are at the same addresses. Of the ROM, programs can only read
+the tables from `077B`.
+
+To use the original, put its 2K in `roms/mpf1.bin` and build again. The 4K ROM of the MPF-1B also
+works. It has Tiny BASIC at `0800`, but the keys don't show its legends.
+
+Nothing is connected to the PIO's pins and the CTC's trigger inputs, and the PIO never interrupts.
+
 ## Tests
 
 `test/run.sh` runs the cores' tests and taps through the front panels on the PC, leaving
@@ -181,12 +228,17 @@ pictures of them in `build/host/pictures`. More tests run if these are set:
 - `SDK86_ROM`: a dump of the SDK-86's ROM (or put it in `roms/sdk86.bin`). The tests then press the
   same random keys on the original and the built-in monitor and compare them. `SDK86_SEED` picks
   other keys.
+- `MPF1_ROM`, `MPF1_SEED`: the same for the MPF-1 (or put it in `roms/mpf1.bin`)
+- `ZEXALL`: the Z80 exerciser `ZEXALL.COM` or `ZEXDOC.COM`; about a minute on eight cores
 
 ## Source layout
 
 - `src/mos6502.*`, `src/riot6530.h`, `src/kim1.*`: the KIM-1, independent of Arduino
 - `src/i8085.*`, `src/sdk85.*`: the SDK-85, likewise
 - `src/i8086.*`, `src/sdk86.*`: the SDK-86, likewise
+- `src/z80.*`, `src/mpf1*`: the MPF-1, likewise; `src/z80ctc.*`, `src/cassette.*` and `src/speaker.*`
+  are its parts
+- `src/audio.*`: sound on the GIGA's audio jack
 - `src/i8279.*`: the keyboard and display controller of both SDKs
 - `src/tape.*`: paper tape and Intel HEX
 - `src/*_ui.*`: the LVGL front panels, sharing the parts in `src/panel.*`
